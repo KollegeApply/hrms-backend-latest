@@ -974,7 +974,7 @@ class ExpenseService {
       tripLeg:
         payload.type === 'Travel' ? payload.tripLeg || 'Outbound' : undefined,
       tripOrigin:
-        payload.type === 'Travel' && payload.tripLeg !== 'Return'
+        payload.type === 'Travel' && (!payload.tripLeg || payload.tripLeg === 'Outbound')
           ? payload.tripOrigin || undefined
           : undefined,
       tripReturnTo:
@@ -1201,7 +1201,7 @@ class ExpenseService {
       expense.tripContext = payload.type === 'Travel' ? payload.tripContext : undefined;
       expense.tripLeg = payload.type === 'Travel' ? payload.tripLeg || 'Outbound' : undefined;
       expense.tripOrigin =
-        payload.type === 'Travel' && payload.tripLeg !== 'Return'
+        payload.type === 'Travel' && (!payload.tripLeg || payload.tripLeg === 'Outbound')
           ? payload.tripOrigin || undefined
           : undefined;
       expense.tripReturnTo =

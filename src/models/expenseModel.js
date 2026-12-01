@@ -53,7 +53,7 @@ const expenseSchema = new Schema(
     /** Travel — actual starting point of the trip (Policy: only Office -> Client -> Office is reimbursable). */
     tripOrigin: { type: String, enum: ['Office', 'Other'] },
     /** Travel — which leg of the meeting this line is: Office -> Client or Client -> Office. */
-    tripLeg: { type: String, enum: ['Outbound', 'Return'] },
+    tripLeg: { type: String, enum: ['Outbound', 'Return', 'Inter-client'] },
     /** Travel (Return leg) — where the return trip ended; only Office is reimbursable. */
     tripReturnTo: { type: String, enum: ['Office', 'Other'] },
     /** Travel — free text when the trip origin is not the Office. */
