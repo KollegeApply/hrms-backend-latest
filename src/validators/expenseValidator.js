@@ -149,7 +149,16 @@ const createExpenseSchema = Joi.object({
       }
       // Claim documentation (Policy): no origin / destination, no payment.
       const isReturnLeg = value.tripLeg === 'Return';
-      if (isReturnLeg) {
+      const isInterClientLeg = value.tripLeg === 'Inter-client';
+      if (isInterClientLeg) {
+        // Client site -> client site: no Office endpoint, so the starting
+        // client site is captured as free text.
+        if (!(value.tripOriginDetail || '').trim()) {
+          return helpers.message({
+            custom: 'Please state the client site the trip started from.',
+          });
+        }
+      } else if (isReturnLeg) {
         if (!value.tripReturnTo || !TRIP_ORIGIN_VALUES.includes(value.tripReturnTo)) {
           return helpers.message({
             custom: `Where the return trip ended is required and must be one of: ${TRIP_ORIGIN_VALUES.join(', ')}`,

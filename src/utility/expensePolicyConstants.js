@@ -128,8 +128,13 @@ const TRIP_ORIGIN_VALUES = [TRIP_ORIGINS.OFFICE, TRIP_ORIGINS.OTHER];
  * A meeting is claimed as both legs by the same person — Office -> Client
  * (Outbound) and Client -> Office (Return) — each its own line.
  */
-const TRIP_LEGS = { OUTBOUND: 'Outbound', RETURN: 'Return' };
-const TRIP_LEG_VALUES = [TRIP_LEGS.OUTBOUND, TRIP_LEGS.RETURN];
+const TRIP_LEGS = {
+  OUTBOUND: 'Outbound',
+  RETURN: 'Return',
+  /** Client site -> another client site (starts and ends away from the Office). */
+  INTER_CLIENT: 'Inter-client',
+};
+const TRIP_LEG_VALUES = [TRIP_LEGS.OUTBOUND, TRIP_LEGS.RETURN, TRIP_LEGS.INTER_CLIENT];
 
 /**
  * Submission window (Policy): previous month's claims are filed by the 2nd
