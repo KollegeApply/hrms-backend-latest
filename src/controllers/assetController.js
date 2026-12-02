@@ -450,11 +450,13 @@ const returnAsset = catchAsync(async (req, res) => {
   const validatedData = await assetValidator.returnAssetSchema.validateAsync({
     id,
     userId,
+    returnReason: req?.body?.returnReason,
   });
 
   const updatedAssignment = await assetsService?.returnAsset(
     validatedData.id,
-    validatedData.userId
+    validatedData.userId,
+    validatedData.returnReason
   );
 
   if (!updatedAssignment) {
@@ -490,9 +492,10 @@ const returnAsset = catchAsync(async (req, res) => {
       process.env.HRMS_FRONTEND_URL,
       employee?.jobTitle,
       employee?.department?.name,
-      teamLeadName
+      teamLeadName,
+      validatedData.returnReason
     );
-     
+
     const configEmails = getTeamEmailConfig(team);
     const receiverEmails = [configEmails?.HR_EMAIL, configEmails?.IT_EMAIL, poc.email].filter(Boolean);
     const ccEmails = [
@@ -551,7 +554,7 @@ const fetchAssetRequests = catchAsync(async (req, res) => {
 
 const handleAssetRequestUpdate = catchAsync(async (req, res) => {
   const { id } = req.params;
-  const { status, rejectionReason } = req.body;
+  const { status, rejectionReason, approvalReason } = req.body;
   const team = req.user.team;
 
   const validatedData =
@@ -559,13 +562,15 @@ const handleAssetRequestUpdate = catchAsync(async (req, res) => {
       id,
       status,
       rejectionReason,
+      approvalReason,
     });
 
   const updatedRequest = await assetRequestService.updateAssetRequestStatus(
     validatedData.id,
     validatedData.status,
     req.user.id,
-    validatedData.rejectionReason
+    validatedData.rejectionReason,
+    validatedData.approvalReason
   );
 
   const sendMail = req?.body?.sendMail;
@@ -589,7 +594,7 @@ const handleAssetRequestUpdate = catchAsync(async (req, res) => {
       specifications,
       updStatus,
       process.env.HRMS_FRONTEND_URL,
-      validatedData.rejectionReason,
+      updStatus === 'approved' ? validatedData.approvalReason : validatedData.rejectionReason,
       employee?.jobTitle,
       employee?.department?.name,
       teamLeadName
@@ -769,17 +774,19 @@ const fetchTeamAssets = catchAsync(async (req, res) => {
 
 const updateAssetRequestStatus = catchAsync(async (req, res) => {
   const { id } = req.params;
-  const { status } = req.body;
+  const { status, reason } = req.body;
 
   // Validate against return request statuses (return_requested, return_approved, return_rejected, returned)
   const validatedData = await assetValidator.handleReturnRequestUpdateSchema.validateAsync({
     id,
     status,
+    reason,
   });
 
   const updatedRequest = await assetsService.updateAssetRequestStatus(
     validatedData.id,
-    validatedData.status
+    validatedData.status,
+    validatedData.reason
   );
  
   // Send email for return_approved / return_rejected to employee
@@ -806,7 +813,8 @@ const updateAssetRequestStatus = catchAsync(async (req, res) => {
       process.env.HRMS_FRONTEND_URL,
       employee?.jobTitle,
       employee?.department?.name,
-      teamLeadName
+      teamLeadName,
+      validatedData.reason
     );
 
     const receiverEmails = [employee?.email].filter(Boolean);

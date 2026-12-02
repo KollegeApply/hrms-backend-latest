@@ -359,11 +359,18 @@ async fetchAssignedAssets(page, limit, search, team) {
     return updatedAssignment;
   }
 
-  async returnAsset(assetId, userId) {
+  async returnAsset(assetId, userId, returnReason = '') {
     const returnRequestDate = new Date();
     const updatedAssignment = await Assets.findOneAndUpdate(
       { _id: assetId, assignee: userId },
-      { $set: { status: 'return_requested', returnRequestDate: returnRequestDate } },
+      {
+        $set: {
+          status: 'return_requested',
+          returnRequestDate: returnRequestDate,
+          returnReason: returnReason || '',
+          returnDecisionReason: '',
+        },
+      },
       { new: true }
     )
       .populate(INVENTORY_ASSET_POPULATE);
@@ -429,6 +436,8 @@ async fetchAssignedAssets(page, limit, search, team) {
           assignedBy: 1,
           assignedDate: 1,
           returnRequestDate: 1,
+          returnReason: 1,
+          returnDecisionReason: 1,
           createdAt: 1,
           updatedAt: 1,
           assignee: {
@@ -455,11 +464,15 @@ async fetchAssignedAssets(page, limit, search, team) {
 }
 
 
-  async updateAssetRequestStatus(requestId, newStatus) {
+  async updateAssetRequestStatus(requestId, newStatus, reason = '') {
     try {
+      const updateFields = { status: newStatus };
+      if (['return_approved', 'return_rejected'].includes(newStatus)) {
+        updateFields.returnDecisionReason = reason || '';
+      }
       const request = await Assets.findByIdAndUpdate(
         requestId,
-        { status: newStatus },
+        updateFields,
         { new: true }
       )
         .populate({

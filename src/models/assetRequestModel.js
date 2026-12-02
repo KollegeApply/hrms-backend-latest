@@ -45,6 +45,10 @@ const assetRequestSchema = new Schema(
       type: String,
       required: false,
     },
+    approvalReason: {
+      type: String,
+      required: false,
+    },
     fulfilledDate: {
       type: Date,
       required: false,

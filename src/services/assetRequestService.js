@@ -113,7 +113,7 @@ class AssetRequestService {
    * @param {string} rejectionReason - Reason for rejection (if applicable)
    * @returns {Promise<AssetRequest>} - Updated asset request
    */
-  async updateAssetRequestStatus(requestId, status, approvedBy, rejectionReason = null) {
+  async updateAssetRequestStatus(requestId, status, approvedBy, rejectionReason = null, approvalReason = null) {
     const updateFields = {
       status,
       approvedBy,
@@ -122,6 +122,10 @@ class AssetRequestService {
 
     if (rejectionReason) {
       updateFields.rejectionReason = rejectionReason;
+    }
+
+    if (approvalReason) {
+      updateFields.approvalReason = approvalReason;
     }
 
     const updatedRequest = await AssetRequest.findByIdAndUpdate(
