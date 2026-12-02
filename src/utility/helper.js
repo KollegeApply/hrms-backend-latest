@@ -686,7 +686,7 @@ class Helper {
   }
 
 
-  static getAssetReturnRequestEmail(firstName, employeeId, assetName, assetType, dashboardUrl, jobTitle, department, teamLeadName) {
+  static getAssetReturnRequestEmail(firstName, employeeId, assetName, assetType, dashboardUrl, jobTitle, department, teamLeadName, returnReason = '') {
     return `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 20px auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px; background-color: #f9f9f9;">
       <div style="text-align: center; margin-bottom: 20px;">
@@ -713,6 +713,13 @@ class Helper {
             <li style="color: #495057; margin-bottom: 0; font-size: 14px;"><strong>Asset Type:</strong> ${assetType}</li>
           </ul>
         </div>
+
+        ${returnReason ? `
+        <div style="background:#fff8e1; border:1px solid #ffe08a; padding:12px 16px; border-radius:6px; color:#856404; margin-bottom:20px;">
+          <strong>Return Reason:</strong>
+          <div style="margin-top:6px; white-space:pre-wrap;">${returnReason}</div>
+        </div>
+        ` : ''}
 
         <p style="color: #555; font-size: 16px; line-height: 1.6;">
           You can review and process the request in the <a href="${dashboardUrl}/assets" style="color: #007bff;">HRMS dashboard</a>.
@@ -830,7 +837,7 @@ class Helper {
   `;
   }
 
-  static getAssetReturnStatusEmail(firstName, employeeId, assetName, assetType, status, dashboardUrl, jobTitle, department, teamLeadName) {
+  static getAssetReturnStatusEmail(firstName, employeeId, assetName, assetType, status, dashboardUrl, jobTitle, department, teamLeadName, reason = '') {
     const statusColor = status === 'approved' ? '#28a745' : '#dc3545';
     const capitalizedStatus = status.charAt(0).toUpperCase() + status.slice(1);
 
@@ -869,6 +876,13 @@ class Helper {
           <li style="color: #495057; margin-bottom: 0; font-size: 14px;"><strong>Status:</strong> <span style="color: ${statusColor}; font-weight: bold;">${capitalizedStatus}</span></li>
         </ul>
       </div>
+
+      ${reason ? `
+      <div style="background:${status === 'approved' ? '#eafaf0' : '#fff3f3'}; border:1px solid ${status === 'approved' ? '#b7e4c7' : '#f5c6cb'}; padding:12px 16px; border-radius:6px; color:${status === 'approved' ? '#155724' : '#721c24'}; margin:20px 0;">
+        <strong>${status === 'approved' ? 'Approval Remarks' : 'Rejection Reason'}:</strong>
+        <div style="margin-top:6px; white-space:pre-wrap;">${reason}</div>
+      </div>
+      ` : ''}
 
       <div style="text-align: center; margin: 30px 0;">
         <a href="${dashboardUrl}" style="background-color: #007bff; color: #fff; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
@@ -2811,8 +2825,8 @@ class Helper {
         </table>
 
         ${rejectionReason ? `
-        <div style="background:#fff3f3; border:1px solid #f5c6cb; padding:12px 16px; border-radius:6px; color:#721c24; margin-bottom:20px;">
-          <strong>Rejection Reason:</strong>
+        <div style="background:${status === 'approved' ? '#eafaf0' : '#fff3f3'}; border:1px solid ${status === 'approved' ? '#b7e4c7' : '#f5c6cb'}; padding:12px 16px; border-radius:6px; color:${status === 'approved' ? '#155724' : '#721c24'}; margin-bottom:20px;">
+          <strong>${status === 'approved' ? 'Approval Remarks' : 'Rejection Reason'}:</strong>
           <div style="margin-top:6px; white-space:pre-wrap;">${rejectionReason}</div>
         </div>
         ` : ''}

@@ -212,6 +212,11 @@ const returnAssetSchema = Joi.object({
     'string.empty': 'ID is required',
     'any.required': 'ID is required',
   }),
+  returnReason: Joi.string().trim().min(1).max(500).required().messages({
+    'string.empty': 'Return reason is required',
+    'any.required': 'Return reason is required',
+    'string.max': 'Return reason cannot exceed 500 characters',
+  }),
 })
 
 const handleAssetRequestUpdateSchema = Joi.object({
@@ -239,6 +244,9 @@ const handleAssetRequestUpdateSchema = Joi.object({
       'string.max': 'Rejection reason cannot exceed 500 characters',
     })
   }),
+  approvalReason: Joi.string().trim().optional().allow('').max(500).messages({
+    'string.max': 'Approval reason cannot exceed 500 characters',
+  }),
 }).options({ stripUnknown: true });
 
 // For updating return request status on assigned assets
@@ -255,6 +263,17 @@ const handleReturnRequestUpdateSchema = Joi.object({
       'any.required': 'Status is required',
       'any.only': 'Status must be one of the following: return_requested, return_approved, return_rejected, returned',
     }),
+  reason: Joi.when('status', {
+    is: 'return_rejected',
+    then: Joi.string().trim().min(1).max(500).required().messages({
+      'string.empty': 'Rejection reason is required when rejecting a return request',
+      'any.required': 'Rejection reason is required when rejecting a return request',
+      'string.max': 'Reason cannot exceed 500 characters',
+    }),
+    otherwise: Joi.string().trim().optional().allow('').max(500).messages({
+      'string.max': 'Reason cannot exceed 500 characters',
+    }),
+  }),
 }).options({ stripUnknown: true });
 
 const createAssetRequestSchema = Joi.object({
