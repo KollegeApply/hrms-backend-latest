@@ -157,32 +157,24 @@ class ExpenseService {
   }
 
   /**
-   * Policy: previous month's expenses are filed by the 2nd of the month by
-   * 5:00 PM (IST), and nothing from an earlier month can be claimed later.
-   * An expense dated in the current month is always fine; one dated in the
-   * previous month is fine only until the deadline passes.
+   * Policy: an expense dated in the current or the previous month can be
+   * filed at any time (there is no longer a 2nd-of-the-month / 5:00 PM
+   * cutoff for the previous month). Nothing older than the previous month
+   * can be claimed.
    */
   assertWithinSubmissionWindow(expenseDate, now = new Date()) {
-    // Shift "now" into IST so the deadline is the same wherever the server runs.
+    // Shift "now" into IST so the month boundary is the same wherever the server runs.
     const ist = new Date(now.getTime() + (5 * 60 + 30) * 60 * 1000);
     const nowYear = ist.getUTCFullYear();
     const nowMonth = ist.getUTCMonth();
-    const nowDay = ist.getUTCDate();
-    const nowHour = ist.getUTCHours();
 
     const diff =
       (nowYear - expenseDate.getFullYear()) * 12 + (nowMonth - expenseDate.getMonth());
-    if (diff <= 0) return;
-
-    const beforeDeadline =
-      nowDay < EXPENSE_SUBMISSION_DEADLINE_DAY ||
-      (nowDay === EXPENSE_SUBMISSION_DEADLINE_DAY &&
-        nowHour < EXPENSE_SUBMISSION_DEADLINE_HOUR_IST);
-    if (diff === 1 && beforeDeadline) return;
+    if (diff <= 1) return;
 
     throw new ApiError(
       httpStatus.BAD_REQUEST,
-      `Expenses of a previous month had to be filed by the ${EXPENSE_SUBMISSION_DEADLINE_DAY}nd of the month by ${EXPENSE_SUBMISSION_DEADLINE_HOUR_IST - 12}:00 PM. This expense can no longer be claimed.`
+      'Only expenses of the current or the previous month can be claimed. This expense can no longer be claimed.'
     );
   }
 

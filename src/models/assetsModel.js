@@ -142,6 +142,14 @@ const assignedAssetSchema = new Schema(
         message: "Return date can only be set if status is 'returned'.",
       },
     },
+    returnReason: {
+      type: String,
+      maxlength: 1000,
+    },
+    returnDecisionReason: {
+      type: String,
+      maxlength: 1000,
+    },
     rejectionReason: {
       type: String,
       maxlength: 1000,
