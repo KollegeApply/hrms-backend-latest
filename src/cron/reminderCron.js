@@ -269,7 +269,7 @@ async function sendFeedbackReminders() {
       const tlName = `${tl.firstName} ${tl.lastName}`;
       emailQueue.push({
         receiverEmails: [tl.email],
-        subject: 'Team Feedback Reminder',
+        subject: Helper.withEmployeeTag('Team Feedback Reminder', tl),
         message: Helper.getFeedbackReminderForTL(tlName, dashboardUrl, tl.team),
         fromHR: false,
         fromIT: false,
@@ -357,7 +357,7 @@ async function sendAttendanceReminders() {
       emailQueue.push({
         receiverEmails: [user.email],
 
-        subject: 'Daily Check-in Reminder',
+        subject: Helper.withEmployeeTag('Daily Check-in Reminder', user),
         message: Helper.getAttendanceCheckInReminder(userName, user.team),
         team: user.team
       });
@@ -400,7 +400,7 @@ async function sendRegularizationReminders() {
       const userName = `${user.firstName} ${user.lastName}`;
       emailQueue.push({
         receiverEmails: [user.email],
-        subject: 'Pending Attendance Regularization',
+        subject: Helper.withEmployeeTag('Pending Attendance Regularization', user),
         message: Helper.getRegularizationReminder(userName, dashboardUrl, user.team),
         team: user.team
       });
@@ -447,7 +447,7 @@ async function sendTLLeaveActionReminders() {
         const tlName = `${tl.firstName} ${tl.lastName}`;
         emailQueue.push({
           receiverEmails: [tl.email], 
-          subject: 'Pending Leave Requests - Action Required',
+          subject: Helper.withEmployeeTag('Pending Leave Requests - Action Required', tl),
           message: Helper.getTLLeaveActionReminder(tlName, dashboardUrl, tl.team),
           team: tl.team
         });
@@ -542,7 +542,7 @@ async function sendCheckOutReminders() {
       const userName = `${user.firstName} ${user.lastName}`;
       emailQueue.push({
         receiverEmails: [user.email],
-        subject: 'Daily Check-out Reminder',
+        subject: Helper.withEmployeeTag('Daily Check-out Reminder', user),
         message: Helper.getAttendanceCheckOutReminder(userName, user.team),
         team: user.team
       });
@@ -583,7 +583,7 @@ async function sendExpenseFilingReminders() {
       const userName = `${user.firstName} ${user.lastName}`;
       emailQueue.push({
         receiverEmails: [user.email],
-        subject: 'Reminder: File your travel expense claims by the 2nd of the following month, 5:00 PM for expenses incurred in the previous month',
+        subject: Helper.withEmployeeTag('Reminder: File your travel expense claims by the 2nd of the following month, 5:00 PM for expenses incurred in the previous month', user),
         message: Helper.getExpenseFilingReminder(userName, dashboardUrl, user.team),
         team: user.team
       });

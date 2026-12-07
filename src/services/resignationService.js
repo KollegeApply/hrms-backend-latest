@@ -167,7 +167,7 @@ const sendApplyOtp = async (actor) => {
   try {
     await Helper.sendEmail({
       receiverEmails: [user.email],
-      subject: 'HRMS Resignation OTP',
+      subject: Helper.withEmployeeTag('HRMS Resignation OTP', actor),
       message: html,
       team: actor.team,
     });
