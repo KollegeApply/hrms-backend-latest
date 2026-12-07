@@ -67,7 +67,7 @@ const createUser = catchAsync(async (req, res) => {
       logger.info(`Sending welcome email to ${user.email}`);
       Helper.sendEmail({
         receiverEmails: [user?.email],
-        subject: `Welcome to ${emailConfig?.TEAM_NAME} – Let’s Get You Started!`,
+        subject: Helper.withEmployeeTag(`Welcome to ${emailConfig?.TEAM_NAME} – Let’s Get You Started!`, user),
         message: Helper.getWelcomeEmail(
           user?.firstName,
           user?.email,
@@ -280,7 +280,7 @@ const updateUser = catchAsync(async (req, res) => {
       );
       Helper.sendEmail({
         receiverEmails: [updatedUser?.email],
-        subject: `You've Earned Full-Time Status! Congratulations !!`,
+        subject: Helper.withEmployeeTag(`You've Earned Full-Time Status! Congratulations !!`, updatedUser),
         message: Helper.fullTimeConversion(
           updatedUser?.firstName,
           formattedDate,

@@ -97,7 +97,7 @@ async function sendOnrollStatusEmails() {
                 // Send email
                 await Helper.sendEmail({
                     receiverEmails: [employee.email],
-                    subject: 'You’ve Earned Full-Time Status! Congratulations !!',
+                    subject: Helper.withEmployeeTag('You’ve Earned Full-Time Status! Congratulations !!', employee),
                     message: emailContent,
                     fromHR: true,
                     team: team,
