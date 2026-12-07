@@ -90,7 +90,7 @@ const createTicket = catchAsync(async (req, res) => {
 
     Helper.sendEmail({
       receiverEmails: teamEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, createdByUser),
       message: emailMessage,
       fromHR: false,
       fromIT: false,
@@ -195,7 +195,7 @@ const updateTicket = catchAsync(async (req, res) => {
       
       Helper.sendEmail({
         receiverEmails: [employee.email],
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, employee),
         message: emailMessage,
         fromHR: !fromIT,
         fromIT: fromIT,

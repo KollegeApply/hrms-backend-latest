@@ -67,7 +67,7 @@ const createBooking = catchAsync(async (req, res) => {
       .join(' ') || created?.userId?.email || 'Organizer';
 
     if (attendeeEmails?.length && team) {
-      const subject = `✅ Your booking has been confirmed – ${created?.title}`;
+      const subject = Helper.withEmployeeTag(`✅ Your booking has been confirmed – ${created?.title}`, created?.userId);
       const displayTeam = getTeamEmailConfig(team);
       const message = `
         <div style="font-family: Arial, sans-serif; max-width: 550px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; background-color: #f9f9f9; color: #333;">
@@ -120,7 +120,7 @@ const createBooking = catchAsync(async (req, res) => {
       }).catch(err => logger.error('Failed to send meeting booking email:', err?.message || err));
     } else if (organizerEmail && team) {
       // No attendees: notify organizer directly
-      const subject = `✅ Your booking has been confirmed – ${created?.title}`;
+      const subject = Helper.withEmployeeTag(`✅ Your booking has been confirmed – ${created?.title}`, created?.userId);
       const displayTeam = getTeamEmailConfig(team);
       const message = `
         <div style="font-family: Arial, sans-serif; max-width: 550px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; background-color: #f9f9f9; color: #333;">
@@ -170,7 +170,7 @@ const cancelBooking = catchAsync(async (req, res) => {
     const organizerEmail = updated?.userId?.email;
     const team = req?.user?.team;
     if ((attendeeEmails?.length || organizerEmail) && team) {
-      const subject = `❌ Your booking has been cancelled – ${updated?.title}`;
+      const subject = Helper.withEmployeeTag(`❌ Your booking has been cancelled – ${updated?.title}`, updated?.userId);
       const displayTeam = getTeamEmailConfig(team);
       const getDisplayName = (u) => ([u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.email || 'Team');
       const organizerName = getDisplayName(updated?.userId || {});
@@ -289,7 +289,7 @@ const updateBooking = catchAsync(async (req, res) => {
     const organizerEmail = updated?.userId?.email;
     const team = req?.user?.team;
     if ((attendeeEmails?.length || organizerEmail) && team) {
-      const subject = `🔄 Updated booking details – ${updated?.title}`;
+      const subject = Helper.withEmployeeTag(`🔄 Updated booking details – ${updated?.title}`, updated?.userId);
       const displayTeam = getTeamEmailConfig(team);
       const getDisplayName = (u) => ([u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.email || 'Team');
       const organizerName = getDisplayName(updated?.userId || {});

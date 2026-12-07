@@ -65,7 +65,7 @@ const assignAsset = catchAsync(async (req, res) => {
 
     Helper.sendEmail({
       receiverEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, employee),
       message: emailMessage,
       fromHR: false,
       fromIT: true,
@@ -165,7 +165,7 @@ const updateAssignedAsset = catchAsync(async (req, res) => {
 
       Helper.sendEmail({
         receiverEmails,
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, employee),
         message: emailMessage,
         fromHR: false,
         fromIT: true,
@@ -227,7 +227,7 @@ const updateAssignedAsset = catchAsync(async (req, res) => {
 
       Helper.sendEmail({
         receiverEmails,
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, employee),
         message: emailMessage,
         fromHR: false,
         fromIt: true,
@@ -343,7 +343,7 @@ const acknowledgeAsset = catchAsync(async (req, res) => {
 
     Helper.sendEmail({
       receiverEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, employee),
       message: emailMessage,
       fromHR: false,
       fromIt: false,
@@ -421,7 +421,7 @@ const rejectAsset = catchAsync(async (req, res) => {
 
     Helper.sendEmail({
       receiverEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, employee),
       message: emailMessage,
       fromHR: false,
       fromIT: false,
@@ -508,7 +508,7 @@ const returnAsset = catchAsync(async (req, res) => {
 
     Helper.sendEmail({
       receiverEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, employee),
       message: emailMessage,
       fromHR: false,
       fromIT: false,
@@ -608,7 +608,7 @@ const handleAssetRequestUpdate = catchAsync(async (req, res) => {
 
     Helper.sendEmail({
       receiverEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, employee),
       message: emailMessage,
       fromHR: false,
       fromIT: true,
@@ -691,7 +691,7 @@ const createAssetRequest = catchAsync(async (req, res) => {
 
     Helper.sendEmail({
       receiverEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, employee),
       message: emailMessage,
       fromHR: false,
       fromIT: false,
@@ -824,7 +824,7 @@ const updateAssetRequestStatus = catchAsync(async (req, res) => {
     logger.info(`Sending asset return ${updStatus} email to ${employee?.email}`);
     Helper.sendEmail({
       receiverEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, employee),
       message: emailMessage,
       fromHR: false,
       fromIT: true,

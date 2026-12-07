@@ -55,7 +55,7 @@ const createFeedback = catchAsync(async (req, res) => {
 
           Helper.sendEmail({
             receiverEmails,
-            subject: emailSubject,
+            subject: Helper.withEmployeeTag(emailSubject, givenByUser),
             message: emailMessage,
             fromHR: false,
             fromIT: false,
@@ -82,7 +82,7 @@ const createFeedback = catchAsync(async (req, res) => {
         Helper.sendEmail({
           receiverEmails,
           cc: ccEmails,
-          subject: emailSubject,
+          subject: Helper.withEmployeeTag(emailSubject, givenByUser),
           message: emailMessage,
           fromHR: false,
           fromIT: false,
@@ -209,7 +209,7 @@ const approveFeedbackByTL = catchAsync(async (req, res) => {
           Helper.sendEmail({
             receiverEmails,
             cc: ccEmails,
-            subject: emailSubject,
+            subject: Helper.withEmployeeTag(emailSubject, stlUser),
             message: emailMessage,
             fromHR: false,
             fromIT: false,
@@ -235,7 +235,7 @@ const approveFeedbackByTL = catchAsync(async (req, res) => {
 
           Helper.sendEmail({
             receiverEmails,
-            subject: emailSubject,
+            subject: Helper.withEmployeeTag(emailSubject, stlUser),
             message: emailMessage,
             fromHR: false,
             fromIT: false,
@@ -350,7 +350,7 @@ const raiseConcern = catchAsync(async (req, res) => {
       Helper.sendEmail({
         receiverEmails,
         cc: ccEmails,
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, givenToUser),
         message: emailMessage,
         fromHR: false,
         fromIT: false,
@@ -401,7 +401,7 @@ const requestEdit = catchAsync(async (req, res) => {
 
       Helper.sendEmail({
         receiverEmails,
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, givenByUser),
         message: emailMessage,
         fromHR: false,
         fromIT: false,
@@ -454,7 +454,7 @@ const updateEditRequestStatus = catchAsync(async (req, res) => {
 
       Helper.sendEmail({
         receiverEmails,
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, givenByUser),
         message: emailMessage,
         fromHR: true,
         fromIT: false,
@@ -513,7 +513,7 @@ const updateFeedback = catchAsync(async (req, res) => {
       Helper.sendEmail({
         receiverEmails,
         cc: ccEmails,
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, givenByUser),
         message: emailMessage,
         fromHR: false,
         fromIT: false,

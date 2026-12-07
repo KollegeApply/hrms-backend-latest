@@ -54,7 +54,7 @@ class ProfileChangeEmailService {
 
     await Helper.sendEmail({
       receiverEmails: [employee.email],
-      subject: 'Your profile change request has been submitted',
+      subject: Helper.withEmployeeTag('Your profile change request has been submitted', employee),
       message: Helper.profileChangeSubmittedEmailEmployee({
         firstName: employee.firstName,
         submittedOn,
@@ -79,7 +79,7 @@ class ProfileChangeEmailService {
     for (const request of requests) {
       await Helper.sendEmail({
         receiverEmails: [config.HR_EMAIL],
-        subject: `Action required: New profile update request from ${employeeName}`,
+        subject: Helper.withEmployeeTag(`Action required: New profile update request`, employee),
         message: Helper.profileChangeNewRequestEmailHR({
           employeeName,
           employeeId,
@@ -98,14 +98,14 @@ class ProfileChangeEmailService {
 
   async notifyApproved(request) {
     const employee = await User.findById(request.userId).select(
-      'email firstName lastName team'
+      'email firstName lastName employeeId team'
     );
 
     if (!employee?.email) return;
 
     await Helper.sendEmail({
       receiverEmails: [employee.email],
-      subject: 'Your profile update has been approved',
+      subject: Helper.withEmployeeTag('Your profile update has been approved', employee),
       message: Helper.profileChangeApprovedEmailEmployee({
         firstName: employee.firstName,
         approvedOn: this.formatDateTime(request.reviewedAt || new Date()),
@@ -120,14 +120,14 @@ class ProfileChangeEmailService {
 
   async notifyRejected(request) {
     const employee = await User.findById(request.userId).select(
-      'email firstName lastName team'
+      'email firstName lastName employeeId team'
     );
 
     if (!employee?.email) return;
 
     await Helper.sendEmail({
       receiverEmails: [employee.email],
-      subject: 'Your profile update request was not approved',
+      subject: Helper.withEmployeeTag('Your profile update request was not approved', employee),
       message: Helper.profileChangeRejectedEmailEmployee({
         firstName: employee.firstName,
         rejectedOn: this.formatDateTime(request.reviewedAt || new Date()),
