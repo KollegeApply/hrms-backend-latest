@@ -350,7 +350,7 @@ async function sendRegularizationStatusUpdateEmail(attendance, action, team, rej
   if (receiverEmails.length) {
     Helper.sendEmail({
       receiverEmails,
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, employee),
       message: emailMessage,
       cc: ccEmails,
       team,

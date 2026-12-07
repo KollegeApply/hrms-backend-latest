@@ -57,7 +57,7 @@ const createWfh = catchAsync(async (req, res) => {
         user?.teamLeadId?.email,
         user?.subTeamLeadId?.email,
       ],
-      subject: 'Applied for wfh',
+      subject: Helper.withEmployeeTag('Applied for wfh', user),
       message: Helper.WfhLeaveApplication({
         userName: userFullName,
         requestType: 'WFH',
@@ -137,7 +137,7 @@ const updateWfh = catchAsync(async (req, res) => {
       logger.info(`Update on WFH request ${mailReciever?.email}`);
       Helper.sendEmail({
         receiverEmails: [mailReciever?.email],
-        subject: `Your WFH Request Has Been Approved`,
+        subject: Helper.withEmployeeTag(`Your WFH Request Has Been Approved`, mailReciever),
         message: Helper.leaveWFHApproval(
           mailRecieverFullName,
           'WFH',
@@ -159,7 +159,7 @@ const updateWfh = catchAsync(async (req, res) => {
       logger.info(`Update on WFH request ${mailReciever?.email}`);
       Helper.sendEmail({
         receiverEmails: [mailReciever?.email],
-        subject: `Your WFH Request Has Been Declined`,
+        subject: Helper.withEmployeeTag(`Your WFH Request Has Been Declined`, mailReciever),
         message: Helper.leaveWFHReject(
           mailRecieverFullName,
           'WFH',
@@ -219,7 +219,7 @@ const deleteWfh = catchAsync(async (req, res) => {
         user?.teamLeadId?.email,
         user?.subTeamLeadId?.email,
       ],
-      subject: 'Revoked WFH application',
+      subject: Helper.withEmployeeTag('Revoked WFH application', user),
       message: Helper.WfhLeaveRevoked(
         userFullName,
         'WFH',

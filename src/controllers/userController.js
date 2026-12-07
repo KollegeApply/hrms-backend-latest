@@ -501,7 +501,7 @@ const requestSectionApproval = catchAsync(async (req, res) => {
       rejectUrl,
       team: teamCode,
     });
-    await Helper.sendEmail({ receiverEmails: emails, subject: 'Profile Edit Approval Request', message, fromHr: false, team: teamCode })
+    await Helper.sendEmail({ receiverEmails: emails, subject: Helper.withEmployeeTag('Profile Edit Approval Request', user), message, fromHr: false, team: teamCode })
       .catch((e) => logger.error('email failed', e));
   }
 

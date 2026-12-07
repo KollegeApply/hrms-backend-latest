@@ -316,7 +316,7 @@ async function sendExpenseSubmissionEmails(expenseDoc, team) {
 
       Helper.sendEmail({
         receiverEmails: [tlEmail],
-        subject: 'New Expense Claim Pending Your Review',
+        subject: Helper.withEmployeeTag('New Expense Claim Pending Your Review', employeeUser),
         message: tlMessage,
         team,
       }).catch((err) => logger.error('Failed to send expense submit mail to TL:', err));
@@ -343,7 +343,7 @@ async function sendExpenseSubmissionEmails(expenseDoc, team) {
 
       Helper.sendEmail({
         receiverEmails: [payload.employeeEmail],
-        subject: 'Expense Submitted Successfully',
+        subject: Helper.withEmployeeTag('Expense Submitted Successfully', employeeUser),
         message: employeeMessage,
         team,
       }).catch((err) =>
@@ -376,10 +376,10 @@ async function sendExpenseSubmissionEmails(expenseDoc, team) {
 
         Helper.sendEmail({
           receiverEmails: finalApproverEmails,
-          subject:
+          subject: Helper.withEmployeeTag(
             expenseDoc.type === 'Team Lunch'
               ? 'Team Lunch — Awaiting Expense Approval'
-              : 'Expense Awaiting Final Approval',
+              : 'Expense Awaiting Final Approval', employeeUser),
           message: finalQueueMsg,
           team,
         }).catch((err) =>
@@ -426,7 +426,7 @@ async function sendExpenseStatusUpdateEmail({
           });
           Helper.sendEmail({
             receiverEmails: finalApproverEmails,
-            subject: 'Expense Approved by TL – Awaiting Final Approval',
+            subject: Helper.withEmployeeTag('Expense Approved by TL – Awaiting Final Approval', updatedExpense.userId),
             message: msg,
             team,
           }).catch((err) =>
@@ -453,7 +453,7 @@ async function sendExpenseStatusUpdateEmail({
         });
         Helper.sendEmail({
           receiverEmails: [payload.employeeEmail],
-          subject: 'Your Expense Claim Has Been Rejected',
+          subject: Helper.withEmployeeTag('Your Expense Claim Has Been Rejected', updatedExpense.userId),
           message: msg,
           team,
         }).catch((err) =>
@@ -487,7 +487,7 @@ async function sendExpenseStatusUpdateEmail({
       });
       Helper.sendEmail({
         receiverEmails: [payload.employeeEmail],
-        subject: 'Your Expense Claim Was Not Approved',
+        subject: Helper.withEmployeeTag('Your Expense Claim Was Not Approved', updatedExpense.userId),
         message: msg,
         team,
       }).catch((err) =>
@@ -515,7 +515,7 @@ async function sendExpenseStatusUpdateEmail({
       });
       Helper.sendEmail({
         receiverEmails: [payload.employeeEmail],
-        subject: 'Your Expense Claim Has Been Approved',
+        subject: Helper.withEmployeeTag('Your Expense Claim Has Been Approved', updatedExpense.userId),
         message: msg,
         team,
       }).catch((err) =>
@@ -1088,7 +1088,7 @@ const raiseFinanceIssue = catchAsync(async (req, res) => {
       const expenseDeptEmails = await getExpenseApproverEmails(team);
       sendFinanceIssueEmail({
         receiverEmails: [expenseDoc.userId?.email, ...expenseDeptEmails],
-        subject: 'Finance Raised an Issue on an Expense Claim',
+        subject: Helper.withEmployeeTag('Finance Raised an Issue on an Expense Claim', expenseDoc.userId),
         heading: 'Issue Raised on Expense Claim',
         greeting: 'Team',
         intro:

@@ -255,7 +255,7 @@ const applyResignation = async (user, payload) => {
     await Helper.sendEmail({
       receiverEmails: [cfg.to],
       cc,
-      subject: emailSubject.trim(),
+      subject: Helper.withEmployeeTag(emailSubject.trim(), user),
       message: html,
       team: user.team,
       messageId,
@@ -279,9 +279,9 @@ const sendThreadReply = async (resignation, heading, detail) => {
   const cc = uniqueEmails([...resignation.cc, employee?.email]).filter(
     (e) => !toLower.includes(e)
   );
-  const subject = /^re:/i.test(resignation.emailSubject)
-    ? resignation.emailSubject
-    : `Re: ${resignation.emailSubject}`;
+  // Same tagged subject as the original mail so the reply stays in its thread.
+  const baseSubject = Helper.withEmployeeTag(resignation.emailSubject, employee);
+  const subject = /^re:/i.test(baseSubject) ? baseSubject : `Re: ${baseSubject}`;
   const html = `
     <div style="font-family: Arial, sans-serif; font-size: 14px; color: #222;">
       <p><strong>${escapeHtml(heading)}</strong></p>

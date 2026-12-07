@@ -147,7 +147,7 @@ class BookingService {
     
     const result = await Booking.find(query)
       .populate('roomId')
-      .populate('userId', 'firstName lastName email')
+      .populate('userId', 'firstName lastName email employeeId')
       .populate('attendees', 'firstName lastName email')
       .sort({ startTime: 1 });
     
@@ -195,7 +195,7 @@ class BookingService {
 
     const populated = await Booking.findById(doc._id)
       .populate('roomId')
-      .populate('userId', 'firstName lastName email')
+      .populate('userId', 'firstName lastName email employeeId')
       .populate('attendees', 'firstName lastName email');
     return populated;
   }
@@ -219,7 +219,7 @@ class BookingService {
     await booking.save();
     return Booking.findById(booking._id)
       .populate('roomId')
-      .populate('userId', 'firstName lastName email')
+      .populate('userId', 'firstName lastName email employeeId')
       .populate('attendees', 'firstName lastName email');
   }
 
@@ -270,13 +270,13 @@ class BookingService {
     await booking.save();
     return Booking.findById(booking._id)
       .populate('roomId')
-      .populate('userId', 'firstName lastName email')
+      .populate('userId', 'firstName lastName email employeeId')
       .populate('attendees', 'firstName lastName email');
   }
 
   async submitMom({ id, user, contentHtml }) {
     const booking = await Booking.findById(id)
-      .populate('userId', 'firstName lastName email')
+      .populate('userId', 'firstName lastName email employeeId')
       .populate('attendees', 'firstName lastName email');
     if (!booking) {
       throw new ApiError(httpStatus.NOT_FOUND, 'Booking not found');
@@ -292,7 +292,7 @@ class BookingService {
     const team = user?.team || 'SD';
     const displayTeam = getTeamEmailConfig(team);
 
-    const subject = `📝 Minutes of Meeting – ${booking?.title} (${moment(booking?.startTime).tz('Asia/Kolkata').format('DD MMM YYYY')})`;
+    const subject = Helper.withEmployeeTag(`📝 Minutes of Meeting – ${booking?.title} (${moment(booking?.startTime).tz('Asia/Kolkata').format('DD MMM YYYY')})`, booking.userId);
     const attendeeNames = (booking?.attendees || [])
       .map(a => {
         const full = [a?.firstName, a?.lastName].filter(Boolean).join(' ').trim();
