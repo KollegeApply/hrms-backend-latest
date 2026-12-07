@@ -233,7 +233,7 @@ async function sendLeaveStatusUpdateEmail(updatedLeave, team) {
       if (receiverEmails.length) {
         Helper.sendEmail({
           receiverEmails,
-          subject: emailSubject,
+          subject: Helper.withEmployeeTag(emailSubject, mailReceiver),
           message: emailMessage,
           cc: ccEmails,
           team,
@@ -321,7 +321,7 @@ const deleteLeave = catchAsync(async (req, res) => {
         configEmails?.HR_EMAIL,
         ...configEmails?.ADMIN_EMAILS
       ],
-      subject: 'Revoked leave application',
+      subject: Helper.withEmployeeTag('Revoked leave application', user),
       message: Helper.WfhLeaveRevoked(
         userFullName,
         'Leave',
@@ -456,7 +456,7 @@ const applyForLeave = catchAsync(async (req, res) => {
         if (primaryRecipient) {
           Helper.sendEmail({
             receiverEmails: [primaryRecipient],
-            subject: 'Leave Application - Action Required',
+            subject: Helper.withEmployeeTag('Leave Application - Action Required', user),
             message: Helper.WfhLeaveApplication({
               userName: userFullName,
               tlName: primaryTlName,
@@ -485,7 +485,7 @@ const applyForLeave = catchAsync(async (req, res) => {
 
         Helper.sendEmail({
           receiverEmails: [configEmails.HR_EMAIL],
-          subject: 'Leave Application - Action Required',
+          subject: Helper.withEmployeeTag('Leave Application - Action Required', user),
           message: Helper.WfhLeaveApplication({
             userName: user?.firstName,
             tlName: user?.teamLeadId?.firstName || user?.subTeamLeadId?.firstName,

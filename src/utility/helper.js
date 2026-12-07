@@ -125,6 +125,18 @@ class Helper {
   
   static transporterCache = new Map(); // cache transporter per team/type
 
+  /**
+   * Appends "(Full Name - EmployeeId)" of the given user to an email subject.
+   * e.g. "Leave Application - Action Required (Rishabh Kumar - SD_116)"
+   */
+  static withEmployeeTag(subject, user) {
+    if (!user) return subject;
+    const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+    const empId = user.employeeId || '';
+    const tag = [fullName, empId].filter(Boolean).join(' - ');
+    return tag ? `${subject} (${tag})` : subject;
+  }
+
   static async sendEmail({
     receiverEmails,
     subject,
