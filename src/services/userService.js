@@ -1207,7 +1207,7 @@ class UserService {
     try {
       await Helper.sendEmail({
         receiverEmails: [user.email],
-        subject: 'HRMS Password Change OTP',
+        subject: Helper.withEmployeeTag('HRMS Password Change OTP', user),
         message: Helper.getPasswordChangeOtpEmail(
           user.firstName,
           otp,
@@ -1272,7 +1272,7 @@ class UserService {
     try {
       await Helper.sendEmail({
         receiverEmails: [user?.email],
-        subject: 'HRMS Password Reset OTP',
+        subject: Helper.withEmployeeTag('HRMS Password Reset OTP', user),
         message: Helper.getOTPEmail(otp), // Use the OTP email template
         team: user?.team,
       });
@@ -1590,7 +1590,7 @@ class UserService {
               logger.info(`Sending welcome email to ${user.email}`);
               Helper.sendEmail({
                 receiverEmails: [user?.email],
-                subject: `Welcome to ${process?.env?.TEAM} – Let's Get You Started!`,
+                subject: Helper.withEmployeeTag(`Welcome to ${process?.env?.TEAM} – Let's Get You Started!`, user),
                 message: Helper.getWelcomeEmail(
                   user?.firstName,
                   user?.email,

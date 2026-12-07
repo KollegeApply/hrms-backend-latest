@@ -118,7 +118,7 @@ async function runAnniversaryScheduler(isTestMode = false) {
           } else {
             await Helper.sendEmail({
               receiverEmails: [user.email],
-              subject: `🎂 Happy Birthday ${user.firstName}! 🎉`,
+              subject: Helper.withEmployeeTag(`🎂 Happy Birthday ${user.firstName}! 🎉`, user),
               message: Helper.getBirthdayEmailTemplate(user, user.department, user.team, profilePhotoUrl),
               fromHR: false,
               cc:ccEmails,
@@ -176,7 +176,7 @@ async function runAnniversaryScheduler(isTestMode = false) {
           } else {
             await Helper.sendEmail({
               receiverEmails: [user.email],
-              subject: `🏆 Congratulations on Your ${yearsOfService}-Year Work Anniversary!`,
+              subject: Helper.withEmployeeTag(`🏆 Congratulations on Your ${yearsOfService}-Year Work Anniversary!`, user),
               message: Helper.getWorkAnniversaryEmailTemplate(user, user.department, yearsOfService, yearText, today, user.team, profilePhotoUrl),
               fromHR: false,
               cc:ccEmails,
@@ -243,7 +243,7 @@ async function runAnniversaryScheduler(isTestMode = false) {
           } else {
             await Helper.sendEmail({
               receiverEmails: [user.email],
-              subject: `💑 Happy ${yearsOfMarriage}-Year Marriage Anniversary!`,
+              subject: Helper.withEmployeeTag(`💑 Happy ${yearsOfMarriage}-Year Marriage Anniversary!`, user),
               message: Helper.getMarriageAnniversaryEmailTemplate(user, departmentName, yearsOfMarriage, yearText, spouseName, today, user.team, profilePhotoUrl),
               fromHR: false,
               cc:ccEmails,

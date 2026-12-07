@@ -363,7 +363,7 @@ const dailyAttendanceCheck = async (isTestMode = false) => {
                 } else {
                     await Helper.sendEmail({
                         receiverEmails: [user.email],
-                        subject: `Action Required: Attendance Discrepancy Detected for ${formatDateYMD(todayStartIST)}`,
+                        subject: Helper.withEmployeeTag(`Action Required: Attendance Discrepancy Detected for ${formatDateYMD(todayStartIST)}`, user),
                         message: mailMessage,
                         fromHR: false,
                         cc: ccEmails,
@@ -420,7 +420,7 @@ const weeklyReport = async (isTestMode = false) => {
 
         const teamLeadIds = Array.from(usersByTeamLead.keys());
 
-        const teamLeads = await User.find({ '_id': { $in: teamLeadIds } }).select('firstName lastName email team');
+        const teamLeads = await User.find({ '_id': { $in: teamLeadIds } }).select('firstName lastName email employeeId team');
 
 
         const stlUsers = await User.find({ '_id': { $in: Array.from(subTeamLeadIds) } }).select('email');
@@ -773,7 +773,7 @@ const weeklyReport = async (isTestMode = false) => {
                 } else {
                     await Helper.sendEmail({
                         receiverEmails: recipients,
-                        subject: `Your Team's Weekly Attendance Report (${formatDateWithDay(startDate)} - ${formatDateWithDay(endDate)})`,
+                        subject: Helper.withEmployeeTag(`Your Team's Weekly Attendance Report (${formatDateWithDay(startDate)} - ${formatDateWithDay(endDate)})`, lead),
                         message: mailMessage,
                         fromHR: false,
                         team: teamName,

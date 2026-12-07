@@ -36,7 +36,7 @@ const createCandidate = catchAsync(async (req, res) => {
 
     await Helper.sendEmail({
       receiverEmails: [candidate?.personalEmail],
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, candidate),
       message: emailMessage,
       fromHR: true,
       cc: ccEmails,
@@ -214,7 +214,7 @@ const uploadedPaths = Object.fromEntries(
       const ccEmails = result.pointOfContact?.email ? [result.pointOfContact.email] : [];
       await Helper.sendEmail({
         receiverEmails: [configEmails?.HR_EMAIL],
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, result),
         message: emailMessage,
         fromHR: false,
         cc: ccEmails,
@@ -342,7 +342,7 @@ const approveCandidate = catchAsync(async (req, res) => {
       
       await Helper.sendEmail({
         receiverEmails: [candidate.personalEmail],
-        subject: emailSubject,
+        subject: Helper.withEmployeeTag(emailSubject, candidate),
         message: emailMessage,
         fromHR: true,
         cc: ccEmails,
@@ -376,7 +376,7 @@ const resendCifInvite = catchAsync(async (req, res) => {
 
   await Helper.sendEmail({
     receiverEmails: [candidate.personalEmail],
-    subject: emailSubject,
+    subject: Helper.withEmployeeTag(emailSubject, candidate),
     message: emailMessage,
     fromHR: true,
     cc: ccEmails,
@@ -419,7 +419,7 @@ const requestDevice = catchAsync(async (req, res) => {
 
     await Helper.sendEmail({
       receiverEmails: [candidate.personalEmail],
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, candidate),
       message: emailMessage,
       cc: [configEmails?.HR_EMAIL, configEmails?.IT_EMAIL, configEmails?.FINANCE_EMAIL],
       team,
@@ -477,7 +477,7 @@ const inviteOrRemindUser = catchAsync(async (req, res) => {
   if (process.env.HRMS_FRONTEND_URL) {
     await Helper.sendEmail({
       receiverEmails: [user?.email],
-      subject: emailSubject,
+      subject: Helper.withEmployeeTag(emailSubject, user),
       message: emailMessage,
       fromHR: true,
       cc: ccEmails,
