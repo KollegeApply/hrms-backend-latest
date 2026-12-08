@@ -1,8 +1,12 @@
 const express = require('express');
 const controller = require('../controllers/bookingController');
 const { authenticateUser } = require('../middleware/authMiddleware');
+const { blockOverdueApprovers } = require('../middleware/overdueApprovalBlock');
 
 const router = express.Router();
+
+// Blocked while the user has an overdue resignation approval.
+router.use(authenticateUser, blockOverdueApprovers);
 
 router.get('/rooms', authenticateUser, controller.listRooms);
 // Per-day room block toggle: GET blocks for a day, PUT to switch one room on/off.

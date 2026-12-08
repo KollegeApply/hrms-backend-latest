@@ -37,6 +37,12 @@ const PASSWORD_OTP_MAX_ATTEMPTS = 5;
 const hashOtp = (otp) =>
   crypto.createHash('sha256').update(String(otp)).digest('hex');
 const attendanceService = require('./attendanceService');
+const {
+  getProbationEndDate,
+  getNoticePeriod,
+} = require('../utility/employmentUtils');
+const { PROBATION_STATUS, EMPLOYEE_STATUS } = require('../utility/constants');
+const teamViewService = require('./teamViewService');
 
 class UserService {
   /**
@@ -123,6 +129,9 @@ class UserService {
       teamLeadId,
       subTeamLeadId,
       context,
+      teamView = false,
+      tile,
+      statusView,
     } = queryOptions;
 
     // Fetch user with department to check if Finance teamlead (needed before query setup)
@@ -155,6 +164,25 @@ class UserService {
       isDeleted: false,
     };
     const andConditions = [];
+
+    // View User page (teamView): scope is active employees plus people on
+    // notice. Picking an exited status (resigned/terminated/absconded) in the
+    // Status filter sends `status` instead and skips this scope.
+    const useTeamViewScope = teamView && !isAttendanceLog && status === null;
+    let onNoticeMap = null;
+    let onNoticeIds = [];
+    if (teamView && !isAttendanceLog) {
+      onNoticeMap = await teamViewService.getOnNoticeMap();
+      onNoticeIds = [...onNoticeMap.keys()].map((id) => new mongoose.Types.ObjectId(id));
+    }
+    if (useTeamViewScope) {
+      delete query.status;
+      andConditions.push(teamViewService.scopeCondition(onNoticeIds));
+      const tileCond = teamViewService.tileCondition(tile, onNoticeIds);
+      if (tileCond) andConditions.push(tileCond);
+      const statusCond = teamViewService.statusViewCondition(statusView);
+      if (statusCond) andConditions.push(statusCond);
+    }
 
     // Department filter
     if (typeof department === 'string' && department.trim().length > 0) {
@@ -269,7 +297,11 @@ class UserService {
         andConditions.push({ status });
       }
 
-      if (searchFilters.length > 0) {
+      if (teamView) {
+        // Name, employee ID or department
+        const searchCond = await teamViewService.searchCondition(search);
+        if (searchCond) andConditions.push(searchCond);
+      } else if (searchFilters.length > 0) {
         andConditions.push({
           $or: searchFilters,
         });
@@ -326,6 +358,19 @@ class UserService {
         }
       }
       if (context !== 'meeting') await this.attachBiometricLopCounts(paginatedResult.data);
+
+      if (teamView && onNoticeMap) {
+        teamViewService.attachTeamViewInfo(paginatedResult.data, onNoticeMap);
+        // Tile counts: the viewer's full scope, ignoring the filter bar.
+        const tileBase = { ...query, ...(teamFilter[0] || {}) };
+        delete tileBase.$and;
+        delete tileBase.status;
+        paginatedResult.summary = await teamViewService.getTileCounts(
+          User,
+          tileBase,
+          onNoticeIds
+        );
+      }
       
       return paginatedResult;
     } else {
@@ -572,8 +617,22 @@ class UserService {
    * @returns {Promise<User>} - The newly created user document.
    * @throws {ApiError} - Throws error if email or employeeId is already in use.
    */
-  async createUser(userData) {
+  async createUser(userData, createdById = null) {
     logger.info(`Attempting to create user with email: ${userData?.email}`);
+
+    // Notice period: HR picks it in Create User. Left empty, it follows the
+    // employment type (15 days during probation).
+    if (!userData?.noticePeriod) delete userData.noticePeriod;
+    // Employment type: every new user starts on probation. Probation ends
+    // 6 months after the hire date.
+    if (userData?.employmentType) {
+      userData.status = EMPLOYEE_STATUS.PROBATION;
+      userData.probationStatus = PROBATION_STATUS.ON_PROBATION;
+      userData.probationEndDate = getProbationEndDate(userData?.hireDate);
+      userData.noticePeriod =
+        userData.noticePeriod ||
+        getNoticePeriod(userData.employmentType, userData.probationStatus);
+    }
 
     // Check for existing email
     if (await this.getUserByEmail(userData?.email)) {
@@ -722,6 +781,30 @@ class UserService {
       user.phoneNumber = candidate.phoneNumber;
       await candidate.save();
       await user.save();
+    }
+
+    // Log the employment type set at creation: who did it and when.
+    if (savedUser?.employmentType && createdById) {
+      try {
+        await employeeHistory.create({
+          employeeId: savedUser._id,
+          entity: 'employmentType',
+          previous: null,
+          changed: {
+            employmentType: savedUser.employmentType,
+            probationStatus: savedUser.probationStatus,
+            probationEndDate: savedUser.probationEndDate,
+            noticePeriod: savedUser.noticePeriod,
+          },
+          changedBy: createdById,
+          actionAt: new Date(),
+        });
+      } catch (err) {
+        logger.error(
+          `Failed to log employment type for user ${savedUser?._id}:`,
+          err
+        );
+      }
     }
 
     logger.info(`User created successfully with ID: ${savedUser?.id}`);
@@ -949,6 +1032,38 @@ class UserService {
       }
     }
 
+    // Employment type can be set or changed, not cleared.
+    if (updateData.employmentType === '' || updateData.employmentType === null) {
+      delete updateData.employmentType;
+    }
+    // Notice period chosen in Edit User wins; left empty, it is worked out below.
+    if (!updateData.noticePeriod) delete updateData.noticePeriod;
+    const manualNotice = updateData.noticePeriod;
+    // Probation and notice period follow employment type, status and hire
+    // date, the same way as in Create User.
+    const nextType = updateData.employmentType || oldUser.employmentType;
+    const nextHireDate = updateData.hireDate !== undefined ? updateData.hireDate : oldUser.hireDate;
+    const typeChanged = updateData.employmentType && updateData.employmentType !== oldUser.employmentType;
+    const hireDateChanged =
+      updateData.hireDate !== undefined &&
+      String(new Date(updateData.hireDate)) !== String(new Date(oldUser.hireDate));
+    if (
+      nextType &&
+      (typeChanged || hireDateChanged || oldStatus !== newStatus || !oldUser.noticePeriod)
+    ) {
+      if (newStatus === 'probation') {
+        updateData.probationStatus = PROBATION_STATUS.ON_PROBATION;
+        updateData.probationEndDate = getProbationEndDate(nextHireDate);
+        updateData.noticePeriod = manualNotice || getNoticePeriod(nextType, PROBATION_STATUS.ON_PROBATION);
+      } else if (newStatus === 'onroll') {
+        updateData.probationStatus = PROBATION_STATUS.CONFIRMED;
+        if (!oldUser.probationEndDate && nextHireDate) {
+          updateData.probationEndDate = getProbationEndDate(nextHireDate);
+        }
+        updateData.noticePeriod = manualNotice || getNoticePeriod(nextType, PROBATION_STATUS.CONFIRMED);
+      }
+    }
+
     // Extract effectiveAt from updateData if provided (for status changes)
     // This should be extracted before Object.assign to avoid saving in user model
     const effectiveAtDate = updateData.onrollDate || new Date();
@@ -963,7 +1078,7 @@ class UserService {
     logger.info(`User updated successfully: ${updatedUser?.id}`);
 
     // Find changed fields except some exclusions
-    const includedFields = ['jobTitle', 'role', 'status'];
+    const includedFields = ['jobTitle', 'role', 'status', 'employmentType', 'noticePeriod'];
 
     const changedFields = Object.keys(updateData).filter(
       (f) => includedFields.includes(f) && oldUser[f] !== updatedUser[f]
@@ -1831,10 +1946,24 @@ class UserService {
 
       const query = { team: userTeam };
 
+      // View Team page: everyone active plus people still on notice (HR
+      // approval already marks them "resigned").
+      let onNoticeMap = null;
+      if (filters?.teamView) {
+        onNoticeMap = await teamViewService.getOnNoticeMap();
+      }
+
       // Default behavior: show active employees (probation/onroll)
       // If status filter is passed, narrow down to that status.
       if (filters?.status) {
         query.status = filters.status;
+      } else if (onNoticeMap) {
+        query.$and = [
+          ...(query.$and || []),
+          teamViewService.scopeCondition(
+            [...onNoticeMap.keys()].map((id) => new mongoose.Types.ObjectId(id))
+          ),
+        ];
       } else {
         query.status = { $in: ['probation', 'onroll'] };
       }
@@ -1876,7 +2005,7 @@ class UserService {
 
       // Select all required fields
       const selectFields =
-        '_id firstName lastName email role employeeId department phoneNumber hireDate workType status jobTitle formStatus teamLeadId subTeamLeadId shiftTime isEmergencyRegularizationAllowed expenseBand';
+        '_id firstName lastName email role employeeId department phoneNumber hireDate workType status jobTitle formStatus teamLeadId subTeamLeadId shiftTime isEmergencyRegularizationAllowed expenseBand employmentType probationStatus probationEndDate noticePeriod';
 
       let users;
 
@@ -1924,6 +2053,7 @@ class UserService {
         })
       );
       await this.attachBiometricLopCounts(filteredUsers);
+      if (onNoticeMap) teamViewService.attachTeamViewInfo(filteredUsers, onNoticeMap);
 
       return {
         status: true,

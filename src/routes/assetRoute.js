@@ -82,6 +82,19 @@ router.get(
   assetController.fetchAssignedAssetByUserId
 );
 
+// User detail page (HR/Admin): assets assigned to one employee
+router.get(
+  '/assigned-assets-for-user/:userId',
+  authenticateUser,
+  authorizeRole([
+    USER_ROLES?.IT,
+    USER_ROLES?.HR,
+    USER_ROLES?.SUBADMIN,
+    USER_ROLES?.ADMIN,
+  ]),
+  assetController.fetchAssignedAssetsForEmployee
+);
+
 // Route to update the assigned asset
 router.put(
   '/update-assigned-asset/:id',

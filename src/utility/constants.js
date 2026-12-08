@@ -28,6 +28,33 @@ const EMPLOYEE_STATUS = {
   RESIGNED: 'resigned',
 };
 
+/** Employment type set in Create/Edit User. Drives probation and notice period. */
+const EMPLOYMENT_TYPES = {
+  INTERN: 'intern',
+  FULL_TIME: 'full_time',
+  FULL_TIME_HEAD: 'full_time_head',
+};
+
+const PROBATION_STATUS = {
+  ON_PROBATION: 'on_probation',
+  CONFIRMED: 'confirmed',
+};
+
+/** Notice period values stored on the user. */
+const NOTICE_PERIODS = {
+  DAYS_7: '7 days',
+  DAYS_15: '15 days',
+  DAYS_30: '30 days',
+  DAYS_60: '60 days',
+  DAYS_90: '90 days',
+  // Older values, still on some profiles.
+  MONTH_1: '1 month',
+  MONTHS_2: '2 months',
+};
+
+/** Notice periods HR can choose in Create / Edit User. */
+const SELECTABLE_NOTICE_PERIODS = ['7 days', '15 days', '30 days', '60 days', '90 days'];
+
 const LEAVETYPES = {
   casualSickLeave: 'Casual or Sick Leave',
   annualLeave: 'Annual Leave',
@@ -255,6 +282,13 @@ module.exports = {
   EXPENSE_BANDS,
   VALID_EXPENSE_BANDS: Object.values(EXPENSE_BANDS),
   EMPLOYEE_STATUS,
+  EMPLOYMENT_TYPES,
+  VALID_EMPLOYMENT_TYPES: Object.values(EMPLOYMENT_TYPES),
+  PROBATION_STATUS,
+  VALID_PROBATION_STATUS: Object.values(PROBATION_STATUS),
+  NOTICE_PERIODS,
+  SELECTABLE_NOTICE_PERIODS,
+  VALID_NOTICE_PERIODS: Object.values(NOTICE_PERIODS),
   VALID_USER_ROLES: Object.values(USER_ROLES),
   VALID_EMPLOYEE_STATUS: Object.values(EMPLOYEE_STATUS),
   VALID_ASSETS_STATUS: Object.values(ASSETS_STATUS),
