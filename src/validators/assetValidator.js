@@ -172,6 +172,10 @@ const getAllUsersSchema = Joi.object({
   search: Joi.string().trim().allow('').optional(),
 }).options({ stripUnknown: true });
 
+const getAssetsForEmployeeSchema = Joi.object({
+  userId: objectIdSchema.required(),
+}).options({ stripUnknown: true });
+
 const getAssignedAssetByUserIdSchema = Joi.object({
   userId: Joi.string().required().messages({
     'string.empty': 'ID is required',
@@ -301,6 +305,7 @@ module.exports = {
   updateAssignedAssetSchema,
   getAllUsersSchema,
   getAssignedAssetByUserIdSchema,
+  getAssetsForEmployeeSchema,
   acknowledgeAssetSchema,
   rejectAssetSchema,
   returnAssetSchema,

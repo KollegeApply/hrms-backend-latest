@@ -2,10 +2,13 @@ const express = require('express');
 const expenseController = require('../controllers/expenseController');
 const { authenticateUser } = require('../middleware/authMiddleware');
 const { safeExpenseAttachmentUpload } = require('../middleware/uploadMiddleware');
+const { blockOverdueApprovers } = require('../middleware/overdueApprovalBlock');
 
 const router = express.Router();
 
 router.use(authenticateUser);
+// Blocked while the user has an overdue resignation approval.
+router.use(blockOverdueApprovers);
 
 // Single file, any field name (receipt / attachment / file / etc.) — images + PDF, max 5MB
 router.post('/', safeExpenseAttachmentUpload, expenseController.createExpense);

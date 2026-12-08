@@ -3,6 +3,7 @@ const express = require('express');
 const userRoutes = require('./routes/userRoutes');
 const holidayRoutes = require('./routes/holidayRoute');
 const departmentRoutes = require('./routes/departmentRoute');
+const designationRoutes = require('./routes/designationRoute');
 const attendanceRoutes = require('./routes/attendanceRoute');
 const leaveRoutes = require('./routes/leaveRoute');
 const wfhRoutes = require('./routes/wfhRoute');
@@ -23,6 +24,7 @@ const biometricWebhookRoutes = require('./routes/biometricWebhookRoute');
 const companypolicyRoute = require('./routes/companypolicyRoute')
 const externalRoutes = require('./routes/externalRoute');
 const resignationRoutes = require('./routes/resignationRoute');
+const employeeExitRoutes = require('./routes/employeeExitRoute');
 // const otherRoutes = require('./routes/otherRoutes'); // Example for future routes
 
 const router = express.Router();
@@ -41,6 +43,10 @@ const defaultRoutes = [
   {
     path: `/api/${apiVersion}/department`,
     route: departmentRoutes,
+  },
+  {
+    path: `/api/${apiVersion}/designation`,
+    route: designationRoutes,
   },
   {
     path: `/api/${apiVersion}/attendance`,
@@ -122,7 +128,11 @@ const defaultRoutes = [
   {
     path: `/api/${apiVersion}/resignation`,
     route: resignationRoutes,
-  }
+  },
+  {
+    path: `/api/${apiVersion}/exit`,
+    route: employeeExitRoutes,
+  },
 
   // Add other route configurations here
   // {

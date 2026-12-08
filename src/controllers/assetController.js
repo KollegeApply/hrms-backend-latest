@@ -272,6 +272,23 @@ const fetchAssignedAssetByUserId = catchAsync(async (req, res) => {
   });
 });
 
+// Assets assigned to the employee in :userId (HR/Admin view of a user).
+const fetchAssignedAssetsForEmployee = catchAsync(async (req, res) => {
+  const validatedData = await assetValidator.getAssetsForEmployeeSchema.validateAsync({
+    userId: req.params.userId,
+  });
+
+  const assignedAssets = await assetsService?.fetchAssignedAssetByUserId(
+    validatedData.userId
+  );
+
+  res.status(httpStatus.OK).json({
+    status: true,
+    message: 'Assigned assets fetched successfully.',
+    data: assignedAssets,
+  });
+});
+
 const acknowledgeAsset = catchAsync(async (req, res) => {
   const { id } = req.params;
   const userId = req?.user?.id;
@@ -881,6 +898,7 @@ module.exports = {
   fetchAssignedAssets,
   updateAssignedAsset,
   fetchAssignedAssetByUserId,
+  fetchAssignedAssetsForEmployee,
   acknowledgeAsset,
   rejectAsset,
   returnAsset,

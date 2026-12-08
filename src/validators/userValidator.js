@@ -3,6 +3,9 @@ const {
   VALID_USER_ROLES,
   VALID_EMPLOYEE_STATUS,
   VALID_EXPENSE_BANDS,
+  VALID_EMPLOYMENT_TYPES,
+  SELECTABLE_NOTICE_PERIODS,
+  VALID_NOTICE_PERIODS,
 } = require('../utility/constants');
 
 // Base schema for common address fields (optional)
@@ -111,6 +114,22 @@ const createUserSchema = Joi.object({
     'string.empty': 'Team name is required',
     'any.required': 'Team name is required',
   }),
+  employmentType: Joi.string()
+    .valid(...VALID_EMPLOYMENT_TYPES)
+    // Required in the Create User form. Optional here because the CIF
+    // "create user" modal posts to the same endpoint without it.
+    .optional()
+    .messages({
+      'any.only': 'Choose an employment type: Intern, Full time or Full time head.',
+    }),
+  // Chosen by HR in Create User. Left out, it follows the employment type.
+  noticePeriod: Joi.string()
+    .valid(...SELECTABLE_NOTICE_PERIODS)
+    .optional()
+    .allow('', null)
+    .messages({
+      'any.only': 'Choose a notice period: 7, 15, 30, 60 or 90 days.',
+    }),
 }).options({ stripUnknown: true }); // Remove fields not defined in the schema
 
 // Schema for updating an existing user
@@ -170,6 +189,22 @@ const updateUserSchema = Joi.object({
     .messages({
       'any.only': `Expense band must be one of: ${VALID_EXPENSE_BANDS.join(', ')}`,
     }),
+  // Edit User: probation and notice period are worked out again from it.
+  employmentType: Joi.string()
+    .valid(...VALID_EMPLOYMENT_TYPES)
+    .optional()
+    .allow('', null)
+    .messages({
+      'any.only': 'Choose an employment type: Intern, Full time or Full time head.',
+    }),
+  // Older profiles may still hold '1 month' / '2 months'.
+  noticePeriod: Joi.string()
+    .valid(...VALID_NOTICE_PERIODS)
+    .optional()
+    .allow('', null)
+    .messages({
+      'any.only': 'Choose a notice period: 7, 15, 30, 60 or 90 days.',
+    }),
 })
   .min(1)
   .options({ stripUnknown: true }); // Require at least one field to update
@@ -207,6 +242,12 @@ const getAllUsersSchema = Joi.object({
   isPaginated: Joi.boolean().optional().default(true), // Default to paginated results
   isAttendanceLog: Joi.boolean().optional().default(false),
   isMeetingAttendee: Joi.boolean().optional().default(false),
+  // View User page: tiles, Status filter and per-person team view fields.
+  teamView: Joi.boolean().optional().default(false),
+  tile: Joi.string().valid('all', 'fulltime', 'probation', 'notice').optional(),
+  statusView: Joi.string()
+    .valid('probation', 'intern', 'full_time', 'full_time_head')
+    .optional(),
 }).options({ stripUnknown: true });
 
 const changePasswordSchema = Joi.object({
@@ -337,6 +378,8 @@ const getUserByTlIdSchema = Joi.object({
 
 // Query schema for TL/SubTL "View Team" page filters
 const getTeamDetailsQuerySchema = Joi.object({
+  // View Team page: include people on notice and add team view fields.
+  teamView: Joi.boolean().optional().default(false),
   workType: Joi.string().trim().valid('WFH', 'WFO').optional(),
   status: Joi.string().trim().valid('probation', 'onroll').optional(),
   search: Joi.string().trim().allow('').optional(),

@@ -6,6 +6,9 @@ const {
   VALID_EXPENSE_BANDS,
   USER_ROLES,
   EMPLOYEE_STATUS,
+  VALID_EMPLOYMENT_TYPES,
+  VALID_PROBATION_STATUS,
+  VALID_NOTICE_PERIODS,
 } = require('../utility/constants');
 
 const userSchema = new Schema(
@@ -120,6 +123,42 @@ const userSchema = new Schema(
       },
       default: EMPLOYEE_STATUS.PROBATION,
       required: true,
+    },
+    /**
+     * Employment type (Intern, Full time, Full time head), set in Create User.
+     * With the probation status it decides the notice period below.
+     * Resignation, termination, View Team and the probation review read
+     * `noticePeriod` from here.
+     */
+    employmentType: {
+      type: String,
+      enum: {
+        values: VALID_EMPLOYMENT_TYPES,
+        message: 'Invalid employment type: {VALUE}',
+      },
+      required: false,
+    },
+    // Hire date + 6 months. Moves if the probation review extends it.
+    probationEndDate: {
+      type: Date,
+      required: false,
+    },
+    probationStatus: {
+      type: String,
+      enum: {
+        values: VALID_PROBATION_STATUS,
+        message: 'Invalid probation status: {VALUE}',
+      },
+      required: false,
+    },
+    // Current notice period: '15 days', '1 month' or '2 months'.
+    noticePeriod: {
+      type: String,
+      enum: {
+        values: VALID_NOTICE_PERIODS,
+        message: 'Invalid notice period: {VALUE}',
+      },
+      required: false,
     },
     isDeleted: {
       type: Boolean,
@@ -250,6 +289,10 @@ userSchema.set('toJSON', {
     if (doc.lopCount !== undefined) {
       ret.lopCount = doc.lopCount;
     }
+    // View Team / View User: employment status, notice period, on notice
+    if (doc.teamView !== undefined) {
+      ret.teamView = doc.teamView;
+    }
     
     return ret;
   },
@@ -270,6 +313,10 @@ userSchema.set('toObject', {
     }
     if (doc.lopCount !== undefined) {
       ret.lopCount = doc.lopCount;
+    }
+    // View Team / View User: employment status, notice period, on notice
+    if (doc.teamView !== undefined) {
+      ret.teamView = doc.teamView;
     }
     
     return ret;

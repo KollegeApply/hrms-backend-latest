@@ -58,7 +58,7 @@ const createUser = catchAsync(async (req, res) => {
   const targetUserRank = RANK[validatedData?.role];
   let user;
   if (targetUserRank != 1 && currentUserRank < 4) {
-    user = await userService.createUser(validatedData);
+    user = await userService.createUser(validatedData, req?.user?.id);
     // sending mail
     const sendMail = req?.body?.sendMail === true;
     if (sendMail && process?.env?.HRMS_FRONTEND_URL) {
