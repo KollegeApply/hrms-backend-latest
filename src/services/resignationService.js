@@ -78,6 +78,10 @@ const uniqueEmails = (list) => [
 
 const fullName = (u) => `${u?.firstName || ''} ${u?.lastName || ''}`.trim();
 
+/** Fixed subject of the resignation email. */
+const resignationSubject = (user) =>
+  ['Resignation request', fullName(user), user?.employeeId].filter(Boolean).join(' - ');
+
 const frontendUrl = (path) => `${(process.env.HRMS_FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
 
 const populateUser = [
@@ -297,7 +301,12 @@ const getApplyConfig = async (userId, team) => {
 
   return {
     to: getToEmail(team, user.team),
-    cc: uniqueEmails([user.teamLeadId?.email, user.subTeamLeadId?.email, ...getAdminEmails()]),
+    // The employee's own official email is always CC'd; their personal email
+    // (from the form) is added on submit.
+    cc: uniqueEmails([user.email, user.teamLeadId?.email, user.subTeamLeadId?.email, ...getAdminEmails()]),
+    officialEmail: user.email || '',
+    subject: resignationSubject(user),
+    personalEmail: user.personalEmail || '',
     hasActiveRequest: !!active,
     activeStatus: active ? normalizeStatus(active.status) : null,
     employmentStatus: employmentStatusOf(user),
@@ -391,7 +400,7 @@ const consumeApplyOtp = async (userId, otp) => {
 };
 
 const applyResignation = async (actor, payload) => {
-  const { emailSubject, emailBody, personalEmail, extraCc = [], otp } = payload;
+  const { emailBody, personalEmail, extraCc = [], otp } = payload;
 
   const cfg = await getApplyConfig(actor.id, actor.team);
   if (cfg.hasActiveRequest) {
@@ -419,12 +428,15 @@ const applyResignation = async (actor, payload) => {
   const submittedAt = new Date();
   const notice = noticeOf(user);
   const tentative = addDays(submittedAt, notice.days);
-  const cc = uniqueEmails([...cfg.cc, ...extra]).filter((e) => e !== cfg.to.toLowerCase());
+  // CC: TL, sub TL, admins, the employee's official and personal email, extras.
+  // Subject is fixed: "Resignation request - {Emp name} - {Emp code}".
+  const subjectLine = resignationSubject(user);
+  const cc = uniqueEmails([...cfg.cc, personalEmail, ...extra]).filter((e) => e !== cfg.to.toLowerCase());
 
   const resignation = new Resignation({
     userId: user.id,
     team: user.team,
-    emailSubject: emailSubject.trim(),
+    emailSubject: subjectLine,
     to: [cfg.to],
     cc,
     emailBody: emailBody.trim(),
@@ -460,7 +472,7 @@ const applyResignation = async (actor, payload) => {
     const info = await Helper.sendEmail({
       receiverEmails: [cfg.to],
       cc,
-      subject: Helper.withEmployeeTag(emailSubject.trim(), user),
+      subject: subjectLine,
       message: html,
       team: user.team,
       messageId,
@@ -479,7 +491,10 @@ const applyResignation = async (actor, payload) => {
   return resignation;
 };
 
-const withdraw = async (actor, id) => {
+const withdraw = async (actor, id, reason) => {
+  if (!String(reason || '').trim()) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'Add a reason for withdrawing.');
+  }
   const r = await loadResignation(id);
   if (String(r.userId) !== String(actor.id)) {
     throw new ApiError(httpStatus.FORBIDDEN, 'You can withdraw only your own resignation.');
@@ -495,9 +510,10 @@ const withdraw = async (actor, id) => {
   }
   r.status = RS.WITHDRAWN;
   r.withdrawnAt = new Date();
+  r.withdrawReason = String(reason).trim();
   await r.populate(populateUser);
   const employee = r.userId;
-  log(r, 'Withdrawn', employee);
+  log(r, 'Withdrawn', employee, `Reason: ${r.withdrawReason}`);
 
   // E9: TL and HR, CC the employee.
   const cfg = teamConfig(r.team);
@@ -511,6 +527,7 @@ const withdraw = async (actor, id) => {
       html: mailHtml([
         `Hi ${escapeHtml(tl ? fullName(tl) : 'Team')} and HR,`,
         `${escapeHtml(fullName(employee))} has withdrawn their resignation submitted on ${formatDate(r.createdAt)}. No action is needed.`,
+        `Reason: ${escapeHtml(r.withdrawReason)}`,
       ]),
       team: r.team,
     })

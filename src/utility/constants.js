@@ -30,8 +30,10 @@ const EMPLOYEE_STATUS = {
 
 /** Employment type set in Create/Edit User. Drives probation and notice period. */
 const EMPLOYMENT_TYPES = {
+  CONTRACT: 'contract',
   INTERN: 'intern',
   FULL_TIME: 'full_time',
+  // No longer offered in Create User; kept so existing users stay valid.
   FULL_TIME_HEAD: 'full_time_head',
 };
 

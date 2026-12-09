@@ -159,6 +159,7 @@ const resignationSchema = new Schema(
       at: { type: Date },
     },
     withdrawnAt: { type: Date },
+    withdrawReason: { type: String, trim: true },
 
     // Approver reminders (E2 on working day 4, E3 on day 5) and the access
     // block from day 6, per step. Set by the resignation reminder cron.

@@ -8,7 +8,8 @@ const { COMMENT_TAGS } = require('../models/resignationModel');
 const objectId = Joi.string().hex().length(24).required();
 
 const applySchema = Joi.object({
-  emailSubject: Joi.string().trim().min(1).max(300).required(),
+  // Ignored: the subject is always "Resignation request - {name} - {code}".
+  emailSubject: Joi.string().trim().max(300).allow('').optional(),
   emailBody: Joi.string().trim().min(1).max(10000).required(),
   personalEmail: Joi.string().trim().lowercase().email().required().messages({
     'string.email': 'Enter a valid email.',
@@ -91,9 +92,17 @@ const apply = catchAsync(async (req, res) => {
   respond(res, data, 'Resignation submitted. Your TL has been notified.', httpStatus.CREATED);
 });
 
+const withdrawSchema = Joi.object({
+  reason: Joi.string().trim().min(1).max(2000).required().messages({
+    'any.required': 'Add a reason for withdrawing.',
+    'string.empty': 'Add a reason for withdrawing.',
+  }),
+}).options({ stripUnknown: true });
+
 const withdraw = catchAsync(async (req, res) => {
   const id = await validate(objectId, req.params.id);
-  respond(res, await resignationService.withdraw(req.user, id), 'Resignation withdrawn.');
+  const { reason } = await validate(withdrawSchema, req.body || {});
+  respond(res, await resignationService.withdraw(req.user, id, reason), 'Resignation withdrawn.');
 });
 
 const getMine = catchAsync(async (req, res) => {

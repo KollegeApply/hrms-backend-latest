@@ -69,6 +69,16 @@ const userSchema = new Schema(
       type: String,
       trim: true,
     },
+    alternatePhoneNumber: {
+      type: String,
+      trim: true,
+    },
+    /** Personal email; `email` is the official (login) email. */
+    personalEmail: {
+      type: String,
+      trim: true,
+      lowercase: true,
+    },
     teamLeadId: {
       type: mongoose.Schema.Types.ObjectId,
       // required: true,
@@ -239,6 +249,12 @@ const userSchema = new Schema(
       trim: true,
       required: false,
     },
+    /** Shift end, "HH:mm" (24-hour). `shiftTime` is the start. */
+    shiftEndTime: {
+      type: String,
+      trim: true,
+      required: false,
+    },
     expenseBand: {
       type: String,
       enum: {
@@ -293,7 +309,10 @@ userSchema.set('toJSON', {
     if (doc.teamView !== undefined) {
       ret.teamView = doc.teamView;
     }
-    
+    if (doc.exitInfo !== undefined) {
+      ret.exitInfo = doc.exitInfo;
+    }
+
     return ret;
   },
 });
@@ -318,11 +337,14 @@ userSchema.set('toObject', {
     if (doc.teamView !== undefined) {
       ret.teamView = doc.teamView;
     }
-    
+    if (doc.exitInfo !== undefined) {
+      ret.exitInfo = doc.exitInfo;
+    }
+
     return ret;
   },
 });
 
-const User = mongoose.model('User', userSchema);
+const User =mongoose.model('User', userSchema);
 
 module.exports = User;

@@ -41,8 +41,17 @@ const {
   getProbationEndDate,
   getNoticePeriod,
 } = require('../utility/employmentUtils');
-const { PROBATION_STATUS, EMPLOYEE_STATUS } = require('../utility/constants');
+const { PROBATION_STATUS, EMPLOYEE_STATUS, EMPLOYMENT_TYPES } = require('../utility/constants');
 const teamViewService = require('./teamViewService');
+const Resignation = require('../models/resignationModel');
+const EmployeeExit = require('../models/employeeExitModel');
+
+/** Statuses of people who have left. Their records are kept. */
+const EXITED_STATUSES = ['resigned', 'terminated', 'absconded'];
+
+/** `status` query value → Mongo condition ('exited' = any exited status). */
+const toStatusCondition = (status) =>
+  status === 'exited' ? { $in: EXITED_STATUSES } : status;
 
 class UserService {
   /**
@@ -160,7 +169,7 @@ class UserService {
       // Skip team filter when HR/Admin/Subadmin, Finance teamlead (attendance), meeting picker,
       // or when fetching teamlead/subteamlead options (so TL/SubTL can be assigned across teams)
       ...(skipTeamScope && !scopeAttendanceToTeam ? {} : { team: currentUser?.team }),
-      status: status === null ? { $in: ['probation', 'onroll'] } : status,
+      status: status === null ? { $in: ['probation', 'onroll'] } : toStatusCondition(status),
       isDeleted: false,
     };
     const andConditions = [];
@@ -182,6 +191,9 @@ class UserService {
       if (tileCond) andConditions.push(tileCond);
       const statusCond = teamViewService.statusViewCondition(statusView);
       if (statusCond) andConditions.push(statusCond);
+    } else if (teamView && (status === 'resigned' || status === 'exited')) {
+      // Exited lists: people still serving notice are under "On notice".
+      andConditions.push({ _id: { $nin: onNoticeIds } });
     }
 
     // Department filter
@@ -294,7 +306,7 @@ class UserService {
       }
 
       if (status) {
-        andConditions.push({ status });
+        andConditions.push({ status: toStatusCondition(status) });
       }
 
       if (teamView) {
@@ -370,8 +382,18 @@ class UserService {
           tileBase,
           onNoticeIds
         );
+        // Exited users tab: everyone who has left, in the same scope.
+        const [exitedCount, resignedCount] = await Promise.all([
+          User.countDocuments({ ...tileBase, status: { $in: EXITED_STATUSES }, _id: { $nin: onNoticeIds } }),
+          // People still serving notice are counted under "On notice", not here.
+          User.countDocuments({ ...tileBase, status: 'resigned', _id: { $nin: onNoticeIds } }),
+        ]);
+        paginatedResult.summary.exited = exitedCount;
+        paginatedResult.summary.resigned = resignedCount;
       }
-      
+
+      if (teamView) await this.attachExitInfo(paginatedResult.data);
+
       return paginatedResult;
     } else {
       const users = await User.find(query).sort(sort).populate(populateOptions);
@@ -542,6 +564,181 @@ class UserService {
     return userObject;
   }
 
+  /**
+   * Exited users: sets `exitInfo` (type, last working day, reason) on each
+   * user who has left, from their latest termination/absconding record or
+   * resignation. Users still working are left as they are.
+   */
+  async attachExitInfo(users) {
+    const exited = (users || []).filter((u) => EXITED_STATUSES.includes(u?.status));
+    if (exited.length === 0) return;
+    const ids = exited.map((u) => u._id);
+
+    const [exits, resignations] = await Promise.all([
+      EmployeeExit.find({ userId: { $in: ids } })
+        .sort({ createdAt: -1 })
+        .populate('markedBy', 'firstName lastName')
+        .lean(),
+      Resignation.find({ userId: { $in: ids } }).sort({ createdAt: -1 }).lean(),
+    ]);
+    const latest = (rows) => {
+      const map = new Map();
+      rows.forEach((r) => {
+        const key = String(r.userId);
+        if (!map.has(key)) map.set(key, r);
+      });
+      return map;
+    };
+    const exitByUser = latest(exits);
+    const resignationByUser = latest(resignations);
+    const name = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : '');
+
+    exited.forEach((u) => {
+      const key = String(u._id);
+      const exit = exitByUser.get(key);
+      const resignation = resignationByUser.get(key);
+      if (u.status !== 'resigned' && exit) {
+        u.exitInfo = {
+          type: exit.type === 'terminated' ? 'Terminated' : 'Absconding',
+          lastWorkingDay: exit.lastWorkingDay || exit.lastDayAttended || null,
+          reason: exit.reason || '',
+          recordedAt: exit.markedAt || exit.createdAt,
+          recordedBy: name(exit.markedBy),
+        };
+      } else if (resignation) {
+        u.exitInfo = {
+          type: 'Resigned',
+          lastWorkingDay:
+            resignation.lastWorkingDay || resignation.tentativeLastWorkingDay || null,
+          reason: resignation.emailSubject || '',
+          recordedAt: resignation.createdAt,
+          recordedBy: '',
+        };
+      } else {
+        u.exitInfo = {
+          type:
+            u.status === 'terminated'
+              ? 'Terminated'
+              : u.status === 'absconded'
+                ? 'Absconding'
+                : 'Resigned',
+          lastWorkingDay: null,
+          reason: '',
+          recordedAt: null,
+          recordedBy: '',
+        };
+      }
+    });
+  }
+
+  /**
+   * Exited user's full record for View User → Exited users: profile, the
+   * exit (termination/absconding or resignation) and every log for them —
+   * profile changes, exit activity, comments and emails.
+   */
+  async getExitRecord(userId) {
+    const user = await this.getUserByIdForApi(userId);
+    if (!user) return null;
+
+    const [exits, resignations, history] = await Promise.all([
+      EmployeeExit.find({ userId })
+        .sort({ createdAt: -1 })
+        .populate('markedBy', 'firstName lastName')
+        .lean(),
+      Resignation.find({ userId })
+        .sort({ createdAt: -1 })
+        .select('-emailBody -mailMessageId')
+        .lean(),
+      employeeHistory
+        .find({ employeeId: userId })
+        .populate('changedBy', 'firstName lastName')
+        .sort({ actionAt: -1 })
+        .lean(),
+    ]);
+    const name = (u) => (u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : '');
+
+    // One timeline, newest first.
+    const logs = [];
+    history.forEach((h) =>
+      logs.push({
+        at: h.actionAt || h.createdAt,
+        source: 'Profile',
+        action: `${h.entity} changed`,
+        detail: { previous: h.previous, changed: h.changed },
+        by: name(h.changedBy),
+      })
+    );
+    exits.forEach((e) => {
+      logs.push({
+        at: e.markedAt || e.createdAt,
+        source: 'Exit',
+        action: e.type === 'terminated' ? 'Marked terminated' : 'Marked absconding',
+        detail: e.reason,
+        by: name(e.markedBy),
+      });
+      (e.emails || []).forEach((m) =>
+        logs.push({
+          at: m.at,
+          source: 'Email',
+          action: `Email ${m.template} ${m.sent ? 'sent' : 'failed'}`,
+          detail: [...(m.to || []), ...(m.cc || [])].join(', ') || m.error || '',
+          by: '',
+        })
+      );
+    });
+    resignations.forEach((r) => {
+      logs.push({
+        at: r.createdAt,
+        source: 'Resignation',
+        action: 'Resignation submitted',
+        detail: r.emailSubject,
+        by: name(user),
+      });
+      (r.activity || []).forEach((a) =>
+        logs.push({ at: a.at, source: 'Resignation', action: a.action, detail: a.detail || '', by: a.byName || '' })
+      );
+      (r.comments || []).forEach((c) =>
+        logs.push({ at: c.at, source: 'Comment', action: `Comment (${c.tag || 'General'})`, detail: c.text, by: c.byName || '' })
+      );
+      (r.emails || []).forEach((m) =>
+        logs.push({
+          at: m.at,
+          source: 'Email',
+          action: `Email ${m.template} ${m.sent ? 'sent' : 'failed'}`,
+          detail: [...(m.to || []), ...(m.cc || [])].join(', ') || m.error || '',
+          by: '',
+        })
+      );
+    });
+    logs.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+
+    return {
+      user,
+      exits: exits.map((e) => ({
+        id: String(e._id),
+        type: e.type === 'terminated' ? 'Terminated' : 'Absconding',
+        reason: e.reason,
+        notes: e.notes || '',
+        lastWorkingDay: e.lastWorkingDay || e.lastDayAttended || null,
+        previousStatus: e.previousStatus || '',
+        noticePeriod: e.noticePeriod || '',
+        markedBy: name(e.markedBy),
+        markedAt: e.markedAt || e.createdAt,
+      })),
+      resignations: resignations.map((r) => ({
+        id: String(r._id),
+        status: Resignation.normalizeStatus(r.status),
+        subject: r.emailSubject,
+        submittedAt: r.createdAt,
+        tentativeLastWorkingDay: r.tentativeLastWorkingDay || null,
+        lastWorkingDay: r.lastWorkingDay || null,
+        closedAt: r.closedAt || null,
+        noticePeriod: r.noticePeriod || '',
+      })),
+      logs,
+    };
+  }
+
   async getUserByIdForApi(id) {
     const userDoc = await this.getUserById(id);
     if (!userDoc) return null;
@@ -632,6 +829,20 @@ class UserService {
       userData.noticePeriod =
         userData.noticePeriod ||
         getNoticePeriod(userData.employmentType, userData.probationStatus);
+    }
+
+    // Only Contract users may use the same email for personal and official.
+    if (
+      userData?.personalEmail &&
+      userData?.email &&
+      userData.personalEmail.trim().toLowerCase() ===
+        userData.email.trim().toLowerCase() &&
+      userData?.employmentType !== EMPLOYMENT_TYPES.CONTRACT
+    ) {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        'Personal and official email IDs must be different.'
+      );
     }
 
     // Check for existing email
@@ -842,6 +1053,28 @@ class UserService {
       // Normalize unset values
       if (updateData.expenseBand === '' || updateData.expenseBand === null) {
         updateData.expenseBand = undefined;
+      }
+    }
+
+    // Only Contract users may use the same email for personal and official
+    // (compared against stored values for fields not sent).
+    {
+      const official = (updateData?.email ?? user?.email ?? '').trim().toLowerCase();
+      const personal = (
+        updateData?.personalEmail !== undefined
+          ? updateData.personalEmail
+          : user?.personalEmail
+      ) || '';
+      const employmentType = updateData?.employmentType ?? user?.employmentType;
+      if (
+        official &&
+        personal.trim().toLowerCase() === official &&
+        employmentType !== EMPLOYMENT_TYPES.CONTRACT
+      ) {
+        throw new ApiError(
+          httpStatus.BAD_REQUEST,
+          'Personal and official email IDs must be different.'
+        );
       }
     }
 
@@ -1957,6 +2190,12 @@ class UserService {
       // If status filter is passed, narrow down to that status.
       if (filters?.status) {
         query.status = filters.status;
+        // Resigned list: only people who have left, not those still on notice.
+        if (filters.status === 'resigned' && onNoticeMap) {
+          query._id = {
+            $nin: [...onNoticeMap.keys()].map((id) => new mongoose.Types.ObjectId(id)),
+          };
+        }
       } else if (onNoticeMap) {
         query.$and = [
           ...(query.$and || []),
@@ -2005,7 +2244,7 @@ class UserService {
 
       // Select all required fields
       const selectFields =
-        '_id firstName lastName email role employeeId department phoneNumber hireDate workType status jobTitle formStatus teamLeadId subTeamLeadId shiftTime isEmergencyRegularizationAllowed expenseBand employmentType probationStatus probationEndDate noticePeriod';
+        '_id firstName lastName email personalEmail role employeeId department phoneNumber alternatePhoneNumber hireDate workType status jobTitle formStatus teamLeadId subTeamLeadId shiftTime shiftEndTime isEmergencyRegularizationAllowed expenseBand employmentType probationStatus probationEndDate noticePeriod';
 
       let users;
 
@@ -2055,10 +2294,26 @@ class UserService {
       await this.attachBiometricLopCounts(filteredUsers);
       if (onNoticeMap) teamViewService.attachTeamViewInfo(filteredUsers, onNoticeMap);
 
+      // View Team "Resigned" card: direct reports who have left (people still
+      // serving notice are under "On notice" instead).
+      let summary;
+      if (onNoticeMap) {
+        const leadField = userRole === 'teamlead' ? 'teamLeadId' : 'subTeamLeadId';
+        const onNoticeIds = [...onNoticeMap.keys()].map((id) => new mongoose.Types.ObjectId(id));
+        const resigned = await User.countDocuments({
+          team: userTeam,
+          [leadField]: userId,
+          status: 'resigned',
+          _id: { $nin: onNoticeIds },
+        });
+        summary = { resigned };
+      }
+
       return {
         status: true,
         statusCode: 200,
         data: filteredUsers,
+        ...(summary ? { summary } : {}),
       };
     } catch (error) {
       console.error('Error in getTeamDetails service:', error);
