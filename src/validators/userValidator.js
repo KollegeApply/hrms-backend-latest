@@ -17,6 +17,25 @@ const addressSchema = Joi.object({
   country: Joi.string().trim().optional().allow('', null),
 });
 
+// "HH:mm", 24-hour, or empty.
+const shiftClockSchema = (label) =>
+  Joi.string()
+    .trim()
+    .pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
+    .optional()
+    .allow('', null)
+    .messages({
+      'string.pattern.base': `${label} must be in HH:MM format (24-hour)`,
+    });
+
+const personalEmailSchema = Joi.string()
+  .trim()
+  .lowercase()
+  .email()
+  .optional()
+  .allow('', null)
+  .messages({ 'string.email': 'Please provide a valid personal email ID' });
+
 // Schema for validating MongoDB ObjectIds in parameters
 const mongoIdSchema = Joi.object({
   id: Joi.string()
@@ -58,6 +77,7 @@ const createUserSchema = Joi.object({
   department: Joi.string().trim().allow('', null).optional(),
   hireDate: Joi.date().iso().optional().allow(null), // Expect ISO format (YYYY-MM-DD)
   phoneNumber: Joi.string().trim().optional().allow('', null),
+  alternatePhoneNumber: Joi.string().trim().optional().allow('', null),
   address: addressSchema.optional(),
   teamLeadId: Joi.string()
     .trim()
@@ -120,7 +140,7 @@ const createUserSchema = Joi.object({
     // "create user" modal posts to the same endpoint without it.
     .optional()
     .messages({
-      'any.only': 'Choose an employment type: Intern, Full time or Full time head.',
+      'any.only': 'Choose an employment type: Contract, Intern or Full time.',
     }),
   // Chosen by HR in Create User. Left out, it follows the employment type.
   noticePeriod: Joi.string()
@@ -130,6 +150,9 @@ const createUserSchema = Joi.object({
     .messages({
       'any.only': 'Choose a notice period: 7, 15, 30, 60 or 90 days.',
     }),
+  personalEmail: personalEmailSchema,
+  shiftTime: shiftClockSchema('Shift start time'),
+  shiftEndTime: shiftClockSchema('Shift end time'),
 }).options({ stripUnknown: true }); // Remove fields not defined in the schema
 
 // Schema for updating an existing user
@@ -146,6 +169,7 @@ const updateUserSchema = Joi.object({
   department: Joi.string().trim().optional().allow('', null),
   hireDate: Joi.date().iso().optional().allow(null),
   phoneNumber: Joi.string().trim().optional().allow('', null),
+  alternatePhoneNumber: Joi.string().trim().optional().allow('', null),
   teamLeadId: Joi.string().hex(),
   subTeamLeadId: Joi.string().hex().allow(null, ''),
   hrPocId: Joi.string().hex().allow(null, ''),
@@ -180,6 +204,8 @@ const updateUserSchema = Joi.object({
   shiftTime: Joi.string().trim().optional().allow('', null).messages({
     'string.base': 'Shift time must be a string',
   }),
+  shiftEndTime: shiftClockSchema('Shift end time'),
+  personalEmail: personalEmailSchema,
   expenseBand: Joi.string()
     .trim()
     .uppercase()
@@ -195,7 +221,7 @@ const updateUserSchema = Joi.object({
     .optional()
     .allow('', null)
     .messages({
-      'any.only': 'Choose an employment type: Intern, Full time or Full time head.',
+      'any.only': 'Choose an employment type: Contract, Intern or Full time.',
     }),
   // Older profiles may still hold '1 month' / '2 months'.
   noticePeriod: Joi.string()
@@ -230,8 +256,9 @@ const getAllUsersSchema = Joi.object({
   role: Joi.string()
     .valid(...VALID_USER_ROLES)
     .optional(),
+  // 'exited' = resigned, terminated or absconded (View User → Exited users).
   status: Joi.string()
-    .valid(...VALID_EMPLOYEE_STATUS)
+    .valid(...VALID_EMPLOYEE_STATUS, 'exited')
     .optional(),
   workType: Joi.string().trim().valid('WFH', 'WFO').optional(),
   department: Joi.string().trim().allow('').optional(),
@@ -381,7 +408,8 @@ const getTeamDetailsQuerySchema = Joi.object({
   // View Team page: include people on notice and add team view fields.
   teamView: Joi.boolean().optional().default(false),
   workType: Joi.string().trim().valid('WFH', 'WFO').optional(),
-  status: Joi.string().trim().valid('probation', 'onroll').optional(),
+  // 'resigned': View Team "Resigned" card (people who have left).
+  status: Joi.string().trim().valid('probation', 'onroll', 'resigned').optional(),
   search: Joi.string().trim().allow('').optional(),
 }).options({ stripUnknown: true });
 

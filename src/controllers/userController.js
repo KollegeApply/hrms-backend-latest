@@ -198,6 +198,20 @@ const getUserById = catchAsync(async (req, res) => {
   });
 });
 
+/** Exited user's record: profile, exit details and all their logs. */
+const getExitRecord = catchAsync(async (req, res) => {
+  await userValidator?.mongoIdSchema?.validateAsync(req.params);
+  const record = await userService.getExitRecord(req.params.id);
+  if (!record) {
+    throw new ApiError(httpStatus.NOT_FOUND, 'User not found.');
+  }
+  res.status(httpStatus.OK).json({
+    status: true,
+    message: 'Exit record retrieved successfully.',
+    data: record,
+  });
+});
+
 const updateUser = catchAsync(async (req, res) => {
   await userValidator?.mongoIdSchema?.validateAsync(req.params);
   const userId = req?.params?.id;
@@ -1209,6 +1223,7 @@ module.exports = {
   searchUsersForSalesCrm,
   getUserById,
   updateUser,
+  getExitRecord,
   deleteUser,
   toggleLoginAccess,
   login,

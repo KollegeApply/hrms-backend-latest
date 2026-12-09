@@ -196,6 +196,14 @@ router.post('/section-approval/token/:token', userController?.sectionApprovalByT
 
 router.get('/:id/history', authenticateUser, userController?.getUserHistory);
 
+// Exited user's record (profile + exit + logs): View User → Exited users.
+router.get(
+  '/:id/exit-record',
+  authenticateUser,
+  authorizeRole([USER_ROLES?.ADMIN, USER_ROLES?.HR, USER_ROLES?.SUBADMIN]),
+  userController?.getExitRecord
+);
+
 // Approve User Form: Restricted to HR/Admin/SubAdmin
 router.put(
   '/:id/approve',
