@@ -209,12 +209,9 @@ const csv = (v) =>
  * ASSEST_APPROVAL_EMAIL; several emails can be given, comma-separated.
  */
 const approverEmails = () => csv(process.env.ASSEST_APPROVAL_EMAIL);
-/** CC on the day-6 verification summary (PRD section 10): the approver plus ASSET_REPORT_CC. */
+/** CC on the day-6 verification summary (PRD section 10): env ADMIN_EMAILS plus the approver. */
 const reportCcEmails = () => [
-  ...new Set([
-    ...csv(process.env.ASSET_REPORT_CC || 'sanjay.meena@kollegeapply.com'),
-    ...approverEmails(),
-  ]),
+  ...new Set([...csv(process.env.ADMIN_EMAILS), ...approverEmails()]),
 ];
 
 const ROLE = {
