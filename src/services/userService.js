@@ -1395,13 +1395,15 @@ class UserService {
       return null; // User not found
     }
 
-    if (
-      user?.status === 'terminated' ||
-      user?.status === 'absconded' ||
-      user?.status === 'resigned'
-    ) {
-      logger.warn(`User is terminated or absconded or resigned`);
-      return null;
+    // Exited employees get a clear message, but only once the password is
+    // right, so a wrong guess can't reveal that someone has left.
+    if (['terminated', 'absconded', 'resigned'].includes(user?.status)) {
+      const passwordOk = user?.password
+        ? await bcrypt.compare(password, user.password)
+        : false;
+      if (!passwordOk) return null;
+      logger.warn(`Login blocked: user ${user.id} is ${user.status}`);
+      throw new ApiError(httpStatus.FORBIDDEN, 'Your HRMS access has ended.');
     }
 
     if (user?.isLoginDisabled) {

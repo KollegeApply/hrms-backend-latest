@@ -14,7 +14,9 @@ const ApiError = require('./ApiError');
 const CERTS_URL = 'https://www.googleapis.com/oauth2/v1/certs';
 const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 
-const clean = (v) => String(v || '').trim().replace(/^["']|["']$/g, '');
+// Strips straight and curly quotes that sneak in when values are copy-pasted
+const clean = (v) =>
+  String(v || '').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
 
 const googleClientId = () => clean(process.env.GOOGLE_CLIENT_ID);
 

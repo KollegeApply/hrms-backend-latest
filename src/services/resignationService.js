@@ -580,8 +580,11 @@ const getAllExits = async () => {
       .sort({ createdAt: -1 })
       .populate({
         path: 'userId',
-        select: 'firstName lastName employeeId teamLeadId',
-        populate: { path: 'teamLeadId', select: 'firstName lastName' },
+        select: 'firstName lastName employeeId teamLeadId department',
+        populate: [
+          { path: 'teamLeadId', select: 'firstName lastName' },
+          { path: 'department', select: 'name' },
+        ],
       })
       .populate('markedBy', 'firstName lastName')
       .lean(),
@@ -592,6 +595,7 @@ const getAllExits = async () => {
     exitType: 'Resigned',
     employee: r.userId,
     teamLead: r.userId?.teamLeadId ? fullName(r.userId.teamLeadId) : '',
+    department: r.userId?.department?.name || '',
     startedAt: r.createdAt,
     status: r.status,
     tentativeLastWorkingDay: r.tentativeLastWorkingDay,
@@ -605,6 +609,7 @@ const getAllExits = async () => {
     exitType: e.type === 'terminated' ? 'Terminated' : 'Absconding',
     employee: e.userId,
     teamLead: e.userId?.teamLeadId ? fullName(e.userId.teamLeadId) : '',
+    department: e.userId?.department?.name || '',
     startedAt: e.markedAt || e.createdAt,
     status: e.type === 'terminated' ? 'Terminated' : 'Absconding',
     reason: e.reason,
