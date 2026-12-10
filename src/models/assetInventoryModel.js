@@ -9,6 +9,63 @@ const {
 
 const { Schema } = mongoose;
 
+/** Assets module (PRD · Assets) */
+const photoSchema = new Schema(
+  { label: { type: String, trim: true }, path: { type: String, trim: true } },
+  { _id: false }
+);
+
+/** One entry per event; never overwritten (PRD section 10). */
+const historySchema = new Schema(
+  {
+    kind: { type: String, trim: true },
+    text: { type: String, trim: true },
+    at: { type: Date, default: Date.now },
+    by: { type: Schema.Types.ObjectId, ref: 'User' },
+    byName: { type: String, trim: true },
+    employee: { type: Schema.Types.ObjectId, ref: 'User' },
+    employeeName: { type: String, trim: true },
+    photos: { type: [photoSchema], default: undefined },
+    ref: { type: String, trim: true },
+  },
+  { _id: true }
+);
+
+const verificationSchema = new Schema(
+  {
+    cycle: { type: String, trim: true },
+    status: { type: String, enum: ['Verified', 'Mismatch', 'Flagged'] },
+    serialEntered: { type: String, trim: true },
+    photos: { type: [photoSchema], default: undefined },
+    comment: { type: String, trim: true, maxlength: 1000 },
+    at: Date,
+    by: { type: Schema.Types.ObjectId, ref: 'User' },
+    byName: { type: String, trim: true },
+    flagNote: { type: String, trim: true, maxlength: 1000 },
+    flaggedBy: { type: String, trim: true },
+    flaggedAt: Date,
+  },
+  { _id: false }
+);
+
+const assignmentSchema = new Schema(
+  {
+    employee: { type: Schema.Types.ObjectId, ref: 'User' },
+    employeeName: { type: String, trim: true },
+    from: Date,
+    to: Date,
+    type: { type: String, trim: true },
+    notes: { type: String, trim: true },
+    issuePhotos: { type: [photoSchema], default: undefined },
+    returnPhotos: { type: [photoSchema], default: undefined },
+    returnCondition: { type: String, trim: true },
+    returnComment: { type: String, trim: true },
+    assignedByName: { type: String, trim: true },
+    collectedByName: { type: String, trim: true },
+  },
+  { _id: false }
+);
+
 const assetInventorySchema = new Schema(
   {
     assetId: {
@@ -88,7 +145,14 @@ const assetInventorySchema = new Schema(
     status: {
       type: String,
       enum: {
-        values: VALID_ASSET_INVENTORY_STATUS,
+        // Existing statuses stay as they are; the Assets module adds only these.
+        // A deleted asset is kept with status `deleted` (never removed from the DB).
+        values: [
+          ...VALID_ASSET_INVENTORY_STATUS,
+          'removal_pending',
+          'removed',
+          'deleted',
+        ],
         message: 'Invalid asset status: {VALUE}',
       },
       default: 'available',
@@ -109,6 +173,40 @@ const assetInventorySchema = new Schema(
       type: Boolean,
       default: false,
     },
+    // ---- Assets module (PRD · Assets)
+    /** Primary Asset Type: Purchased, Rental or Others. */
+    ownership: { type: String, trim: true },
+    invoice: {
+      path: { type: String, trim: true },
+      name: { type: String, trim: true },
+      date: Date,
+    },
+    warrantyEnd: Date,
+    /** Under warranty when bought, and for how many months (3, 6 or 12). */
+    underWarranty: { type: Boolean },
+    warrantyMonths: { type: Number, enum: [0, 3, 6, 12] },
+    /** Photos taken when the asset was added. */
+    photos: { type: [photoSchema], default: undefined },
+    /** Current holder (assignedTo) details. */
+    allocatedAt: Date,
+    assignmentType: { type: String, trim: true },
+    assignmentNotes: { type: String, trim: true },
+    issuePhotos: { type: [photoSchema], default: undefined },
+    /** The matching record in the assignments collection (exit clearance uses it). */
+    assignmentRef: { type: Schema.Types.ObjectId, ref: 'Assets' },
+    assignments: { type: [assignmentSchema], default: [] },
+    /** An update or deletion waiting for Shivam. */
+    pending: {
+      kind: { type: String, enum: ['edit', 'removal', null], default: null },
+      approval: { type: Schema.Types.ObjectId, ref: 'AssetApproval' },
+    },
+    prevStatus: { type: String, trim: true },
+    removedReason: { type: String, trim: true },
+    removedAt: Date,
+    verification: { type: verificationSchema, default: undefined },
+    verifications: { type: [verificationSchema], default: [] },
+    history: { type: [historySchema], default: [] },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }
 );
