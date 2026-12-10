@@ -68,8 +68,15 @@ const respond = (res, data, message = 'OK', code = httpStatus.OK) =>
   res.status(code).json({ status: true, message, data });
 
 const verifyPassword = catchAsync(async (req, res) => {
-  const ok = await resignationService.verifyPassword(req.user.id, req.body?.password);
   // Not 401: the frontend api client treats any 401 as an expired session and logs out.
+  if (req.body?.credential) {
+    const ok = await resignationService.verifyGoogleIdentity(req.user.id, req.body.credential);
+    if (!ok) {
+      throw new ApiError(httpStatus.BAD_REQUEST, 'Please choose the same Google account you use for HRMS.');
+    }
+    return respond(res, { verified: true }, 'Identity verified.');
+  }
+  const ok = await resignationService.verifyPassword(req.user.id, req.body?.password);
   if (!ok) throw new ApiError(httpStatus.BAD_REQUEST, 'Incorrect password.');
   respond(res, { verified: true }, 'Password verified.');
 });

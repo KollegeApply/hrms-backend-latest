@@ -1431,6 +1431,37 @@ class UserService {
   }
 
   /**
+   * Log in a user whose email Google has already verified (see utility/googleAuth).
+   * Same account checks as password login; only existing HRMS users can sign in.
+   * @param {string} email - Verified Google email.
+   * @returns {Promise<object>} - The user (without password).
+   */
+  async authenticateGoogleUser(email) {
+    const user = await this.getUserByEmail(email);
+    if (!user) {
+      logger.warn(`Google login: no HRMS user for email: ${email}`);
+      throw new ApiError(
+        httpStatus.FORBIDDEN,
+        'This Google account is not registered in HRMS. Please contact HR.'
+      );
+    }
+    if (['terminated', 'absconded', 'resigned'].includes(user?.status)) {
+      logger.warn(`Google login: user ${user.id} is ${user.status}`);
+      throw new ApiError(httpStatus.FORBIDDEN, 'Your HRMS access has ended.');
+    }
+    if (user?.isLoginDisabled) {
+      throw new ApiError(
+        httpStatus.FORBIDDEN,
+        'Your account has been deactivated. Please contact HR.'
+      );
+    }
+    await user.populate('department', '_id name');
+    await user.populate('userDetails');
+    logger.info(`Google authentication successful for user: ${user.id}`);
+    return user.toJSON();
+  }
+
+  /**
    * Allows an authenticated user to change their own password.
    * @param {string} userId - The ID of the user changing the password.
    * @param {string} oldPassword - The user's current password.
