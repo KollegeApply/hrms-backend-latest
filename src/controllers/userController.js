@@ -19,6 +19,7 @@ const { transformDocumentPaths } = require('../utility/common');
 const EmployeeHistory = require('../models/employeeHistory');
 const crypto = require('crypto');
 const moment = require('moment-timezone');
+const googleAuth = require('../utility/googleAuth');
 
 // Helper function to validate URLs
 function isValidUrl(string) {
@@ -406,6 +407,24 @@ const login = catchAsync(async (req, res) => {
     message: 'Login successful.',
     data: user, // User object already cleaned by toJSON
     token: token,
+  });
+});
+
+// Which login methods this environment allows (public; drives the login page)
+const getLoginOptions = catchAsync(async (req, res) => {
+  res.status(httpStatus.OK).json({ status: true, data: googleAuth.loginOptions() });
+});
+
+// Sign in with a Google ID token. Same response shape as password login.
+const googleLogin = catchAsync(async (req, res) => {
+  const email = await googleAuth.verifyGoogleIdToken(req?.body?.credential);
+  const user = await userService.authenticateGoogleUser(email);
+  const token = generateToken(user);
+  res?.status(httpStatus.OK).json({
+    status: true,
+    message: 'Login successful.',
+    data: user,
+    token,
   });
 });
 
@@ -1227,6 +1246,8 @@ module.exports = {
   deleteUser,
   toggleLoginAccess,
   login,
+  googleLogin,
+  getLoginOptions,
   changePassword,
   sendPasswordChangeOtp,
   forgotPassword,

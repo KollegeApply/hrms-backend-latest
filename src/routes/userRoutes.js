@@ -9,6 +9,7 @@ const {
 const { safeUpload } = require('../middleware/uploadMiddleware');
 const { USER_ROLES } = require('../utility/constants');
 const ApiError = require('../utility/ApiError');
+const { isPasswordLoginEnabled } = require('../utility/googleAuth');
 
 const router = express.Router();
 
@@ -68,7 +69,18 @@ profileSectionRoutes.forEach(({ path, handler, upload = false }) => {
 });
 
 // --- Public Routes ---
-router.post('/login', userController.login);
+// PASSWORD_LOGIN_ENABLED=false (production) turns off every password-based entry point
+const requirePasswordLogin = (req, res, next) => {
+  if (isPasswordLoginEnabled()) return next();
+  return res.status(403).json({
+    status: false,
+    message: 'Password login is turned off. Please sign in with Google.',
+  });
+};
+
+router.get('/login-options', userController.getLoginOptions);
+router.post('/login', requirePasswordLogin, userController.login);
+router.post('/google-login', userController.googleLogin);
 // Add routes for password reset (forgot password, reset with token) here if implemented
 
 // --- Protected Routes (Require Authentication) ---
@@ -185,9 +197,9 @@ router.post(
   userController?.sendPasswordChangeOtp
 );
 
-router.post('/forgot-password', userController?.forgotPassword); // Request OTP email
+router.post('/forgot-password', requirePasswordLogin, userController?.forgotPassword); // Request OTP email
 // Update the handler for this route
-router.post('/reset-password', userController?.verifyOtp);
+router.post('/reset-password', requirePasswordLogin, userController?.verifyOtp);
 
 // Section approvals
 router.post('/section-approval/request', authenticateUser, userController?.requestSectionApproval);

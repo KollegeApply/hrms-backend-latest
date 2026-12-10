@@ -31,6 +31,7 @@ const logger = require('../config/logger');
 const { workingDayDeadline, previousWorkingDay, sameDay } = require('../utility/workingDays');
 const { noticePeriodDays } = require('../utility/employmentUtils');
 const { getTeamEmailConfig, EMPLOYEE_STATUS } = require('../utility/constants');
+const { verifyGoogleIdToken, isPasswordLoginEnabled } = require('../utility/googleAuth');
 
 const OTP_EXPIRY_MINUTES = 10;
 const OTP_RESEND_SECONDS = 30;
@@ -280,10 +281,20 @@ const markResigned = async (r, actor) => {
 
 // ---------------------------------------------------------------- employee
 
+// The Resignation module opens only after the user confirms it is really them:
+// with their HRMS password (while password login is on) or by signing in to
+// Google again with the same email.
 const verifyPassword = async (userId, password) => {
+  if (!isPasswordLoginEnabled()) return false;
   const user = await User.findById(userId).select('+password');
-  if (!user || !password) return false;
+  if (!user || !password || !user.password) return false;
   return bcrypt.compare(password, user.password);
+};
+
+const verifyGoogleIdentity = async (userId, credential) => {
+  const email = await verifyGoogleIdToken(credential);
+  const user = await User.findById(userId).select('email');
+  return Boolean(user && String(user.email || '').toLowerCase() === email);
 };
 
 const getApplyConfig = async (userId, team) => {
@@ -1217,6 +1228,7 @@ module.exports = {
   collectAsset,
   RESIGNATION_NOTICE,
   verifyPassword,
+  verifyGoogleIdentity,
   getApplyConfig,
   getCcUsers,
   applyResignation,
