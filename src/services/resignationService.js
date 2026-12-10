@@ -13,7 +13,6 @@ const crypto = require('crypto');
 const { default: httpStatus } = require('http-status');
 const User = require('../models/userModel');
 const Assets = require('../models/assetsModel');
-const AssetInventory = require('../models/assetInventoryModel');
 const { uploadToAWS } = require('../utility/awsBlob');
 const EmployeeExit = require('../models/employeeExitModel');
 const employeeHistory = require('../models/employeeHistory');
@@ -32,6 +31,7 @@ const { workingDayDeadline, previousWorkingDay, sameDay } = require('../utility/
 const { noticePeriodDays } = require('../utility/employmentUtils');
 const { getTeamEmailConfig, EMPLOYEE_STATUS } = require('../utility/constants');
 const { verifyGoogleIdToken, isPasswordLoginEnabled } = require('../utility/googleAuth');
+const assetRules = require('../utility/assetRules');
 
 const OTP_EXPIRY_MINUTES = 10;
 const OTP_RESEND_SECONDS = 30;
@@ -174,12 +174,8 @@ const employmentStatusOf = (user) => {
 };
 
 /** Return photo angles IT Admin takes for an asset type. */
-const photoSlots = (type) => {
-  const t = String(type || '').toLowerCase();
-  if (t.includes('laptop')) return ['Front', 'Back', 'Keyboard', 'Edges'];
-  if (t.includes('mobile') || t.includes('phone')) return ['Front', 'Back', 'Edges'];
-  return ['Front', 'Back'];
-};
+// Same angles as everywhere else in the Assets module (PRD · Assets, section 9).
+const photoSlots = (type) => assetRules.photoSlots(type);
 
 /** Assets each employee holds now, keyed by user id. */
 const getAssetsByUser = async (userIds) => {
@@ -1028,10 +1024,13 @@ const collectAsset = async (actor, id, assetId, { condition, note }, files = [])
     }
   );
   if (asset.inventoryAsset?._id) {
-    await AssetInventory.updateOne(
-      { _id: asset.inventoryAsset._id },
-      { $set: { status: 'available', assignedTo: null } }
-    );
+    // Assets module: the asset is spare again and its history keeps the return photos.
+    // eslint-disable-next-line global-require
+    await require('./assetMgmtService').recordClearanceReturn(actor, asset.inventoryAsset._id, {
+      photos,
+      condition,
+      note: cleanNote,
+    });
   }
 
   r.assetReturns.push({
@@ -1067,7 +1066,7 @@ const collectAsset = async (actor, id, assetId, { condition, note }, files = [])
 /** Features closed to an approver with an overdue resignation approval. */
 const BLOCKED_FEATURES = ['Meetings', 'Tickets', 'Expenses'];
 const BLOCK_MESSAGE =
-  'Meetings, Tickets and Expenses are blocked. You have overdue resignation approvals. Access comes back as soon as you complete them.';
+  'Meetings, Tickets and Expenses are blocked. You have overdue actions. Access comes back as soon as you complete them.';
 
 /** The two approval steps: who acts, and when they are due. */
 const STEPS = [
@@ -1120,7 +1119,11 @@ const getOverdueActions = async (actor) => {
 
 /** For the HRMS strip and blocked screens. */
 const getPendingActions = async (actor) => {
-  const items = await getOverdueActions(actor);
+  const resignationItems = (await getOverdueActions(actor)).map((it) => ({ ...it, module: 'resignation' }));
+  // Assets module: overdue monthly verification, or Shivam's overdue approvals.
+  // eslint-disable-next-line global-require
+  const assetItems = await require('./assetMgmtService').getBlockItems(actor);
+  const items = [...resignationItems, ...assetItems];
   return { blocked: items.length > 0, features: BLOCKED_FEATURES, count: items.length, items };
 };
 
