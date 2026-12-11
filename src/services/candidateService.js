@@ -6,6 +6,9 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/userModel');
 const aiService = require('./aiService');
 const logger = require('../config/logger');
+const httpStatus = require('http-status-codes');
+const ApiError = require('../utility/ApiError');
+const cifFlow = require('./cifFlowService');
 
 
 const cleanDataForUpdate = (data) => {
@@ -93,7 +96,9 @@ class CandidateService {
     const limitInt = parseInt(limit);
     const skip = (pageInt - 1) * limitInt;
 
+    // The list doesn't need the History or the per-item review
     let candidateQuery = Candidate.find(query)
+      .select('-history -review.items -review.flagged -review.changed -review.snapshot -review.hrEdited')
       .populate('pointOfContact', 'firstName lastName email team')
       .populate('department', 'name')
       .sort({ createdAt: -1 })
@@ -180,8 +185,10 @@ class CandidateService {
         candidate.formStatus = 'draft';
       }
     }
-    if (candidate.status === 'resent' || candidate.status === 'redraft') {
-      candidate.status = 'redraft';
+    // Older "resent" / "redraft" records: same as a draft with changes requested
+    if (!user && (candidate.status === 'resent' || candidate.status === 'redraft')) {
+      candidate.status = 'draft';
+      candidate.review.changesRequested = true;
     }
 
     await candidate.save();
@@ -232,6 +239,8 @@ async finalSubmit(email, data) {
     } else {
       newStatus = "resubmitted";
     }
+    // A candidate's form goes back to Submitted every time, first or after changes
+    if (!existingUser) newStatus = "submitted";
 
 
     const cleanData = cleanDataForUpdate(data);
@@ -310,48 +319,33 @@ async finalSubmit(email, data) {
     return candidate;
   };
 
-  async resendCifInvite(candidateId) {
-    const candidate = await Candidate.findById(candidateId).populate('userDetails');
-    if (!candidate) {
-      throw new ApiError(httpStatus.NOT_FOUND, 'Candidate not found');
-    }
-
-    if (candidate.userDetails) {
-      candidate.userDetails.certification = false;
-      await candidate.userDetails.save();
-    }
-
-    candidate.status = 'resent';
-
-    const token = jwt.sign(
-      { email: candidate.personalEmail, exp: Math.floor(Date.now() / 1000) + (3 * 24 * 60 * 60) },
-      process.env.CIF_TOKEN_SECRET
-    );
-
-    await candidate.save();
-
-    const updatedCandidate = await Candidate.findById(candidateId).populate('userDetails pointOfContact');
-
-    return { candidate: updatedCandidate, token };
-  };
-
-  async requestDevice(candidateId, requestData) {
+  async requestDevice(candidateId, requestData, user) {
     const candidate = await Candidate.findById(candidateId);
     if (!candidate) {
       throw new ApiError(httpStatus.NOT_FOUND, 'Candidate not found');
     }
 
+    if (!['approved', 'completed'].includes(candidate.status)) {
+      throw new ApiError(httpStatus.BAD_REQUEST, 'BYOD / BYOV can be requested only after approval.');
+    }
+    if (!requestData?.byod && !requestData?.byov) {
+      throw new ApiError(httpStatus.BAD_REQUEST, 'Tick at least one: BYOD or BYOV.');
+    }
+    // A request can be sent again; the date of the last one is kept
     const requests = { byod: false, byov: false };
-
-    if (requestData.byod && !candidate.requestsSent.byod) {
+    const now = new Date();
+    if (requestData.byod) {
       candidate.requestsSent.byod = true;
+      candidate.requestsSent.byodAt = now;
       requests.byod = true;
     }
-    if (requestData.byov && !candidate.requestsSent.byov) {
+    if (requestData.byov) {
       candidate.requestsSent.byov = true;
+      candidate.requestsSent.byovAt = now;
       requests.byov = true;
     }
-
+    const names = [requests.byod && 'BYOD', requests.byov && 'BYOV'].filter(Boolean).join(' and ');
+    cifFlow.log(candidate, 'deviceRequested', `${names} requested by ${cifFlow.actorName(user)}`, user);
     await candidate.save();
     return { candidate, requests };
   };
