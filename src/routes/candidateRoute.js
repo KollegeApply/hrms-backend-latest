@@ -66,4 +66,19 @@ router.post('/review-update/:id',
   candidateController.reviewUpdateCandidate
 );
 
+
+/* ------------------------- New CIF flow ------------------------- */
+const cifHr = [authenticateUser, authorizeRole([USER_ROLES.ADMIN, USER_ROLES.HR, USER_ROLES.SUBADMIN])];
+
+router.get('/link-state/:token', candidateController.getLinkState);
+router.put('/details/:id', ...cifHr, candidateController.updateCandidateDetails);
+router.post('/remind/:id', ...cifHr, candidateController.resendCifInvite);
+router.post('/review-open/:id', ...cifHr, candidateController.openReview);
+router.put('/review/:id', ...cifHr, candidateController.saveReview);
+router.put('/review-edit/:id', ...cifHr, candidateController.editReviewField);
+router.post('/review-doc/:id', safeUpload([]), ...cifHr, candidateController.replaceReviewDocument);
+router.post('/send-back/:id', ...cifHr, candidateController.sendBackForChanges);
+router.get('/reactivate/:id', ...cifHr, candidateController.getReactivateInfo);
+router.post('/reactivate/:id', ...cifHr, candidateController.reactivateCandidate);
+
 module.exports = router;

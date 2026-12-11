@@ -9,6 +9,7 @@ const catchAsync = require('../utility/catchAsync'); // Ensure this utility exis
 const logger = require('../config/logger');
 const { CSV_TYPES, RANK, TEAM_SD, TEAM_KAP, getTeamEmailConfig, USER_ROLES } = require('../utility/constants');
 const User = require('../models/userModel');
+const Candidate = require('../models/candidateModel');
 const UserDetails = require('../models/userDetailsModel');
 const candidateValidator = require('../validators/candidateValidator');
 const userProfileValidator = require('../validators/userProfileValidator');
@@ -52,6 +53,25 @@ const createUser = catchAsync(async (req, res) => {
 
   req.body.team = req.user.team;
 
+  // Created from a CIF: there is no password field, sign-in is with Google.
+  // The account still needs one, so a random one is set and never shown.
+  const fromCif = !!req?.body?.candidateId;
+  if (fromCif) {
+    const candidate = await Candidate.findById(req.body.candidateId).select('status');
+    if (!candidate) {
+      throw new ApiError(httpStatus.NOT_FOUND, 'Candidate not found');
+    }
+    if (candidate.status !== 'approved') {
+      throw new ApiError(
+        httpStatus.BAD_REQUEST,
+        'A user can be created only from an approved CIF.'
+      );
+    }
+    if (!req.body.password) {
+      req.body.password = crypto.randomBytes(24).toString('base64');
+    }
+  }
+
   const validatedData = await userValidator?.createUserSchema?.validateAsync(
     req?.body
   );
@@ -62,7 +82,22 @@ const createUser = catchAsync(async (req, res) => {
     user = await userService.createUser(validatedData, req?.user?.id);
     // sending mail
     const sendMail = req?.body?.sendMail === true;
-    if (sendMail && process?.env?.HRMS_FRONTEND_URL) {
+    if (fromCif && process?.env?.HRMS_FRONTEND_URL) {
+      // C7: welcome and sign-in steps, to the Official Email ID, CC personal email
+      const teamCode = req?.user?.team || 'SD';
+      const emailConfig = getTeamEmailConfig(teamCode);
+      const personal = validatedData?.personalEmail;
+      Helper.sendEmail({
+        receiverEmails: [user?.email],
+        subject: Helper.withEmployeeTag(`Welcome to ${emailConfig?.TEAM_NAME} – your HRMS account is ready`, user),
+        message: Helper.getCifWelcomeEmail(user, process.env.HRMS_FRONTEND_URL, emailConfig?.TEAM_NAME),
+        fromHR: true,
+        cc: personal && personal.toLowerCase() !== String(user?.email).toLowerCase() ? [personal] : [],
+        team: teamCode,
+      }).catch((err) =>
+        logger.error(`Failed to send welcome email to ${user?.email}:`, err)
+      );
+    } else if (sendMail && process?.env?.HRMS_FRONTEND_URL) {
       const teamCode = req?.user?.team || 'SD';
       const emailConfig = getTeamEmailConfig(teamCode);
       logger.info(`Sending welcome email to ${user.email}`);

@@ -988,6 +988,14 @@ class UserService {
         throw new ApiError(httpStatus.NOT_FOUND, 'Candidate not found');
       }
       candidate.status = 'completed';
+      candidate.createdUser = savedUser._id;
+      candidate.history.push({
+        action: 'userCreated',
+        text: `HRMS user created · ${savedUser.employeeId || 'no employee ID'} · ${savedUser.email}`,
+        byName: 'HR',
+        by: createdById || undefined,
+        at: new Date(),
+      });
       user.userDetails = candidate.userDetails;
       user.phoneNumber = candidate.phoneNumber;
       await candidate.save();

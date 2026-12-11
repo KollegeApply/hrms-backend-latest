@@ -1,14 +1,34 @@
 const Joi = require('joi');
 
+// Employment Type in the invite (stored in employeeStatus)
+const CIF_EMPLOYMENT_TYPES = ['intern', 'full time', 'freelancer', 'contract'];
+
 const candidateCreateSchema = Joi.object({
   pointOfContact: Joi.string().optional().allow(null, ''),
   firstName: Joi.string().required(),
   lastName: Joi.string().required(),
-  personalEmail: Joi.string().email().required(),
-  phoneNumber: Joi.string().optional().allow(null, ''),
-  employeeStatus: Joi.string().required(),
-  designation: Joi.string().trim().allow('', null).optional(),
-  department: Joi.string().trim().allow('', null).optional(),
+  personalEmail: Joi.string().trim().lowercase().email().required().messages({
+    'string.email': 'Enter a valid email.',
+    'string.empty': 'Email is required.',
+  }),
+  // Stored as the 10 digits; +91 is fixed in the UI
+  phoneNumber: Joi.string().trim().pattern(/^\d{10}$/).required().messages({
+    'string.pattern.base': 'Enter a 10-digit mobile number.',
+    'string.empty': 'Enter a 10-digit mobile number.',
+    'any.required': 'Enter a 10-digit mobile number.',
+  }),
+  employeeStatus: Joi.string().trim().lowercase().valid(...CIF_EMPLOYMENT_TYPES).required().messages({
+    'any.only': 'Choose an employment type: Intern, Full time, Freelancer or Contract.',
+    'string.empty': 'Employment type is required.',
+  }),
+  designation: Joi.string().trim().required().messages({
+    'string.empty': 'Designation is required.',
+    'any.required': 'Designation is required.',
+  }),
+  department: Joi.string().trim().required().messages({
+    'string.empty': 'Department is required.',
+    'any.required': 'Department is required.',
+  }),
   reportingLocation: Joi.string().required(),
   requestsSent: Joi.object({
     byod: Joi.boolean().optional(),

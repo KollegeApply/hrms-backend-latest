@@ -1795,8 +1795,94 @@ class Helper {
     `;
   }
 
+  static escapeHtml(text) {
+    return String(text ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /** C3: HR sent the form back. Lists every flagged item with HR's comment. */
+  static getCandidateChangesEmail(candidate, formLink, flagged, note, team) {
+    const displayTeam = getTeamEmailConfig(team);
+    const items = (flagged || [])
+      .map(
+        (f) =>
+          `<li><strong>${Helper.escapeHtml(f.label || f.path)}:</strong> ${Helper.escapeHtml(f.comment)}</li>`
+      )
+      .join('');
+    return `
+      <p>Hi ${Helper.escapeHtml(candidate?.firstName)},</p>
+
+      <p>Thanks for submitting your details. HR has checked your form and needs a few changes before it can be approved:</p>
+
+      <ul>${items}</ul>
+
+      ${note ? `<p>${Helper.escapeHtml(note)}</p>` : ''}
+
+      <p>Everything else is verified, so you only need to update the items above.</p>
+
+      <p>
+        <a href="${formLink}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #f0ad4e; color: #fff; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;">
+          Update my form
+        </a>
+      </p>
+
+      <p>Regards,<br/>HR, ${displayTeam?.TEAM_NAME}</p>
+    `;
+  }
+
+  /** C2: the form was opened or invited but not submitted yet. */
+  static getCandidateReminderEmail(candidate, formLink, team) {
+    const displayTeam = getTeamEmailConfig(team);
+    return `
+      <p>Hi ${Helper.escapeHtml(candidate?.firstName)},</p>
+
+      <p>This is a reminder to complete your Candidate Information Form (CIF). Anything you saved earlier is still there, so you can continue from where you left off.</p>
+
+      <p>
+        <a href="${formLink}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #007bff; color: #fff; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;">
+          Continue my form
+        </a>
+      </p>
+
+      <p>This link is valid for <strong>7 days</strong>.</p>
+
+      <p>Regards,<br/>HR, ${displayTeam?.TEAM_NAME}</p>
+    `;
+  }
+
+  /** C7: HRMS user created from the CIF. Sign-in is with Google. */
+  static getCifWelcomeEmail(user, loginUrl, teamName) {
+    const joins = user?.hireDate
+      ? new Date(user.hireDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+      : null;
+    return `
+      <p>Hi ${Helper.escapeHtml(user?.firstName)},</p>
+
+      <p>Welcome to ${teamName}! Your HRMS account is ready.</p>
+
+      <ul>
+        <li><strong>Official Email ID:</strong> ${Helper.escapeHtml(user?.email)}</li>
+        ${user?.employeeId ? `<li><strong>Employee ID:</strong> ${Helper.escapeHtml(user.employeeId)}</li>` : ''}
+        ${joins ? `<li><strong>Joining date:</strong> ${joins}</li>` : ''}
+      </ul>
+
+      <p><strong>How to sign in</strong></p>
+      <ol>
+        <li>Open <a href="${loginUrl}" target="_blank" rel="noopener noreferrer">${loginUrl}</a>.</li>
+        <li>Click <strong>Continue with Google</strong>.</li>
+        <li>Choose your Official Email ID shown above. No password is needed.</li>
+      </ol>
+
+      <p>If you can’t sign in, please reply to this email.</p>
+
+      <p>Regards,<br/>HR, ${teamName}</p>
+    `;
+  }
+
   static getCandidateApprovalEmail(candidate, team) {
-    console.log(candidate, "candidate")
     const displayTeam = getTeamEmailConfig(team);
     const approvalDate = new Date().toLocaleString('en-US', {
       dateStyle: 'long',
