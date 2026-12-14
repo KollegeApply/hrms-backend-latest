@@ -12,6 +12,8 @@ const { HR_EMAIL, getTeamEmailConfig } = require('../utility/constants');
 const logger = require('../config/logger');
 const User = require('../models/userModel');
 const cifFlow = require('../services/cifFlowService');
+const cifRules = require('../utility/cifRules');
+const ApiError = require('../utility/ApiError');
 
 // Candidate emails: To the candidate, CC the HR POC and the team's HR ID.
 const mailCandidate = async ({ candidate, subject, message, team, pocEmail }) => {
@@ -259,11 +261,16 @@ const uploadedPaths = Object.fromEntries(
   });
 
 
+  // What this candidate is asked, and what is required: the Employment Type rules
+  const ruleCtx = await cifFlow.ruleContextForEmail(email, User);
+
   // "I don't have a Form 11": the HRMS saves a declaration in the same slot
+  // (only when Form 11 is asked of this candidate)
   const noForm11 = parsedBody.form11NotAvailable === true || parsedBody.form11NotAvailable === 'true';
   delete parsedBody.form11NotAvailable;
   const hadDeclaration = String(parsedBody.documents?.form11 || '').includes('form-11-not-available');
-  if (noForm11 && !filteredUploadedPaths.form11 && !hadDeclaration) {
+  const form11Asked = cifRules.fieldRule('documents.form11', parsedBody, ruleCtx) !== 'hidden';
+  if (noForm11 && form11Asked && !filteredUploadedPaths.form11 && !hadDeclaration) {
     const info = parsedBody.personalInfo || {};
     const name = `${info.firstName || ''} ${info.lastName || ''}`.trim();
     filteredUploadedPaths.form11 = await uploadToAWS(
@@ -273,16 +280,28 @@ const uploadedPaths = Object.fromEntries(
     );
   }
 
-  const dataToValidate = {
-    ...parsedBody,
-    documents: {
-      ...(parsedBody.documents || {}),
-      ...filteredUploadedPaths,
+  // Anything this candidate isn't asked is emptied, so it is never checked or kept
+  const dataToValidate = cifRules.withoutHidden(
+    {
+      ...parsedBody,
+      documents: {
+        ...(parsedBody.documents || {}),
+        ...filteredUploadedPaths,
+      },
     },
-  };
-
+    ruleCtx
+  );
 
   const validatedData = await candidateValidator.finalSubmitSchema.validateAsync(dataToValidate);
+
+  // The same required checks as the form, for this Employment Type
+  const missing = cifRules.missingItems(validatedData, ruleCtx);
+  if (missing.length) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `Fill these before submitting: ${missing.map((m) => m.label).join(', ')}.`
+    );
+  }
 
   // After a send-back, every flagged item must have changed
   const isEmployee = await User.exists({ email, isDeleted: false });
@@ -351,17 +370,23 @@ const reviewUpdateCandidate = catchAsync(async (req, res) => {
     }
   });
 
-  const dataToValidate = {
-    ...parsedBody,
-    documents: {
-      ...(parsedBody.documents || {}),
-      ...filteredUploadedPaths,
+  // HR's edit: format checks only; what isn't asked of this candidate is emptied
+  const candidateDoc = await Candidate.findById(id).select('employeeStatus esicRequired').lean();
+  const dataToValidate = cifRules.withoutHidden(
+    {
+      ...parsedBody,
+      documents: {
+        ...(parsedBody.documents || {}),
+        ...filteredUploadedPaths,
+      },
     },
-  };
+    cifFlow.ruleContext(candidateDoc)
+  );
 
   const validatedData = await candidateValidator.finalSubmitSchema.validateAsync(dataToValidate);
 
   const result = await CandidateService.reviewUpdateCandidate(id, validatedData);
+
   res.json({ status: true, data: result, message: "Candidate updated successfully." });
 });
 

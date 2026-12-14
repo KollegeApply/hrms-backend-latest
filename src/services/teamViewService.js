@@ -156,7 +156,9 @@ const TYPE_LABEL = {
   [EMPLOYMENT_TYPES.INTERN]: 'Intern',
   [EMPLOYMENT_TYPES.FULL_TIME]: 'Full-time',
   [EMPLOYMENT_TYPES.FULL_TIME_HEAD]: 'Full-time head',
+  [EMPLOYMENT_TYPES.FREELANCER]: 'Freelancer',
 };
+
 
 /** Fields the tables show for one person. */
 const buildTeamViewInfo = (user, onNotice) => {

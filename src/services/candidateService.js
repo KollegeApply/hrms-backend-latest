@@ -9,6 +9,16 @@ const logger = require('../config/logger');
 const httpStatus = require('http-status-codes');
 const ApiError = require('../utility/ApiError');
 const cifFlow = require('./cifFlowService');
+const cifRules = require('../utility/cifRules');
+
+/**
+ * Follow-up answers hidden by an earlier "No" (UAN when there's no PF
+ * account, relation / medical / conviction / court details) are removed.
+ */
+const dropHiddenAnswers = (details, ctx) => {
+  cifRules.hiddenAnswerPaths(details, ctx).forEach((path) => _.unset(details, path));
+  return details;
+};
 
 
 const cleanDataForUpdate = (data) => {
@@ -30,6 +40,8 @@ class CandidateService {
     try {
       const candidate = await Candidate.create({
         ...data,
+        // ESIC Required only for the Employment Types that have ESIC (Full time, Intern)
+        esicRequired: !!data.esicRequired && cifRules.esicAllowedFor(data.employeeStatus),
         pointOfContact: userId,
       });
       return {
@@ -148,14 +160,15 @@ class CandidateService {
     }
 
     const cleanedData = cleanEmptyFields(data);
+    const ruleCtx = cifFlow.ruleContext(candidate);
 
     if (candidate.userDetails) {
       const existingDetails = await UserDetails.findById(candidate.userDetails);
       if (!existingDetails) {
-        const newUserDetails = await UserDetails.create(cleanedData);
+        const newUserDetails = await UserDetails.create(dropHiddenAnswers(cleanedData, ruleCtx));
         candidate.userDetails = newUserDetails._id;
       } else {
-        const mergedData = _.merge(existingDetails.toObject(), cleanedData);
+        const mergedData = dropHiddenAnswers(_.merge(existingDetails.toObject(), cleanedData), ruleCtx);
         const cleanMergedData = cleanDataForUpdate(mergedData);
         
         await UserDetails.findByIdAndUpdate(candidate.userDetails, cleanMergedData);
@@ -212,16 +225,9 @@ async finalSubmit(email, data) {
     if (!candidate) throw new Error('Candidate not found');
     if (!candidate.userDetails) throw new Error('UserDetails not found');
 
-    // Form 11 conditional business rule validation during final submit
-    const candidateDoc = await Candidate.findOne({ personalEmail: email, isDeleted: false });
-    const employeeStatus = candidateDoc?.employeeStatus || candidate.employeeStatus;
-    const isIntern = employeeStatus && employeeStatus.toLowerCase() === 'intern';
-    if (!isIntern) {
-      const form11Val = data.documents?.form11;
-      if (!form11Val || (typeof form11Val === 'string' && form11Val.trim() === '')) {
-        throw new Error('Form 11 is mandatory for non-Intern employees.');
-      }
-    }
+    // What's required (Form 11 included) is checked with the Employment Type
+    // rules in the controller before this runs.
+
 
     if (candidate.status === "backout") {
       throw new Error('Candidate has already backed out.');

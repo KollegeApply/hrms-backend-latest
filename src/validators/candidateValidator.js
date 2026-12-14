@@ -93,13 +93,11 @@ const candidateDraftSchema = Joi.object({
     aadharCard: Joi.string().pattern(AADHAR_REGEX).optional(),
     panCard: Joi.string().uppercase().pattern(PAN_REGEX).optional(),
     workExp: Joi.string().pattern(/^[0-9]+(\.[0-9]+)?$/).optional(),
-    existingPfAccount: Joi.string().valid("yes", "no").optional(),
+    // Not asked of every Employment Type, and UAN is optional for some
+    // (src/config/cifFieldRules.json): a draft may leave them empty.
+    existingPfAccount: Joi.string().valid("yes", "no").allow("", null).optional(),
+    existingUan: Joi.string().pattern(UAN_REGEX).allow("", null).optional(),
 
-    existingUan: Joi.when("existingPfAccount", {
-      is: "yes",
-      then: Joi.string().pattern(UAN_REGEX).required(),
-      otherwise: Joi.optional(),
-    }),
 
     emergencyContact: Joi.object({
       name: Joi.string().min(1).optional(),
@@ -211,306 +209,177 @@ const candidateDraftSchema = Joi.object({
 
 }).unknown(true);
 
-const finalSubmitSchema = candidateDraftSchema.concat(
-  Joi.object({
-    personalInfo: Joi.object({
-      firstName: Joi.string().min(1).required(),
-      lastName: Joi.string().min(1).required(),
-      email: Joi.string().email().required(),
-      phoneNumber: Joi.string().required(),
-      dateOfBirth: Joi.string().isoDate().required(),
-      placeOfBirth: Joi.string().min(1).required(),
-      gender: Joi.string().valid("male", "female", "other").required(),
-      fathersName: Joi.string().min(1).required(),
-      maritalStatus: Joi.string().valid("single", "married", "divorced", "widowed").required(),
+/*
+ * Full submission (and HR's edit of a candidate): the FORMAT of each answer.
+ *
+ * Which fields are asked, and which are required, depends on the Employment
+ * Type (src/config/cifFieldRules.json). The controller empties what isn't
+ * asked before this check and runs the rules after it (utility/cifRules.js),
+ * so an empty answer passes here. Spouse and children keep their own rules.
+ */
+const text = () => Joi.string().allow('', null).optional();
+const textPattern = (regex) => Joi.string().allow('', null).pattern(regex).optional();
+const isoDate = () => Joi.string().isoDate().allow('', null).optional();
+const yesNo = () => Joi.string().valid('yes', 'no').allow('', null).optional();
+const YEAR_REGEX = /^\d{4}$/;
 
-      marriageDate: Joi.when(Joi.ref("..maritalStatus"), {
-        is: "married",
-        then: Joi.string().isoDate().required(),
-        otherwise: Joi.forbidden(),
-      }),
-      spouseName: Joi.when(Joi.ref("..maritalStatus"), {
-        is: "married",
-        then: Joi.string().min(1).required(),
-        otherwise: Joi.forbidden(),
-      }),
-      spouseDob: Joi.when(Joi.ref("..maritalStatus"), {
-        is: "married",
-        then: Joi.string().isoDate().required(),
-        otherwise: Joi.forbidden(),
-      }),
+const addressFormat = Joi.object({
+  address: text(),
+  district: text(),
+  city: text(),
+  state: text(),
+  pincode: text(),
+  country: text(),
+});
 
-      // Child validation for married candidates
-      hasChildren: Joi.when("maritalStatus", {
-        is: "married",
-        then: Joi.string().valid("yes", "no").required(),
-        otherwise: Joi.optional().allow('', null),
-      }),
-      children: Joi.when("hasChildren", {
-        is: "yes",
-        then: Joi.array().items(
-          Joi.object({
-            name: Joi.string().min(1).required(),
-            dateOfBirth: Joi.string().isoDate().required(),
-            gender: Joi.string().valid("male", "female", "other").required()
-          })
-        ).min(1).required(),
-        otherwise: Joi.optional().allow(null, ''),
-      }),
+const finalSubmitSchema = Joi.object({
+  personalInfo: Joi.object({
+    firstName: text(),
+    lastName: text(),
+    email: Joi.string().email().allow('', null).optional(),
+    phoneNumber: text(),
+    dateOfBirth: isoDate(),
+    placeOfBirth: text(),
+    gender: Joi.string().valid('male', 'female', 'other').allow('', null).optional(),
+    fathersName: text(),
+    maritalStatus: Joi.string().valid('single', 'married', 'divorced', 'widowed').allow('', null).optional(),
 
-      nationality: Joi.string().min(1).required(),
-      aadharCard: Joi.string()
-        .pattern(AADHAR_REGEX)
-        .required(),
-      panCard: Joi.string()
-        .uppercase()
-        .pattern(PAN_REGEX)
-        .required(),
-      workExp: Joi.string().pattern(/^[0-9]+(\.[0-9]+)?$/).required(),
-      existingPfAccount: Joi.string().valid("yes", "no").required(),
+    marriageDate: Joi.when(Joi.ref('..maritalStatus'), {
+      is: 'married',
+      then: Joi.string().isoDate().required(),
+      otherwise: Joi.forbidden(),
+    }),
+    spouseName: Joi.when(Joi.ref('..maritalStatus'), {
+      is: 'married',
+      then: Joi.string().min(1).required(),
+      otherwise: Joi.forbidden(),
+    }),
+    spouseDob: Joi.when(Joi.ref('..maritalStatus'), {
+      is: 'married',
+      then: Joi.string().isoDate().required(),
+      otherwise: Joi.forbidden(),
+    }),
 
-      existingUan: Joi.when(Joi.ref("existingPfAccount"), {
-        is: "yes",
-        then: Joi.string().pattern(UAN_REGEX).required(),
-        otherwise: Joi.forbidden(),
-      }),
+    // Child validation for married candidates
+    hasChildren: Joi.when('maritalStatus', {
+      is: 'married',
+      then: Joi.string().valid('yes', 'no').required(),
+      otherwise: Joi.optional().allow('', null),
+    }),
+    children: Joi.when('hasChildren', {
+      is: 'yes',
+      then: Joi.array().items(
+        Joi.object({
+          name: Joi.string().min(1).required(),
+          dateOfBirth: Joi.string().isoDate().required(),
+          gender: Joi.string().valid('male', 'female', 'other').required()
+        })
+      ).min(1).required(),
+      otherwise: Joi.optional().allow(null, ''),
+    }),
 
-      emergencyContact: Joi.object({
-        name: Joi.string().min(1).required(),
-        relationship: Joi.string().min(1).required(),
-        phoneNumber: Joi.string().required(),
-      }).required(),
+    nationality: text(),
+    aadharCard: textPattern(AADHAR_REGEX),
+    panCard: Joi.string().allow('', null).uppercase().pattern(PAN_REGEX).optional(),
+    workExp: textPattern(/^[0-9]+(\.[0-9]+)?$/),
+    existingPfAccount: yesNo(),
+    existingUan: textPattern(UAN_REGEX),
 
-      bloodRelation: Joi.object({
-        hasRelation: Joi.boolean().required(),
-        details: Joi.when(Joi.ref("hasRelation"), {
-          is: true,
-          then: Joi.string().min(1).required(),
-          otherwise: Joi.forbidden(),
-        }),
-      }).required(),
-    }).required(),
-
-    addressDetails: Joi.object({
-      currentAddress: Joi.object({
-        address: Joi.string().min(1).required(),
-        district: Joi.string().min(1).required(),
-        city: Joi.string().min(1).required(),
-        state: Joi.string().min(1).required(),
-        pincode: Joi.string().min(1).required(),
-        country: Joi.string().min(1).required(),
-      }).required(),
-      permanentAddress: Joi.object({
-        address: Joi.string().min(1).required(),
-        district: Joi.string().min(1).required(),
-        city: Joi.string().min(1).required(),
-        state: Joi.string().min(1).required(),
-        pincode: Joi.string().min(1).required(),
-        country: Joi.string().min(1).required(),
-      }).required(),
-      sameAsCurrentAddress: Joi.boolean().required(),
-    }).required(),
-
-    educationDetails: Joi.object({
-      tenth: Joi.object({
-        institute: Joi.string().min(1).required().messages({
-          'string.min': 'Institute required',
-          'string.empty': 'Institute required',
-        }),
-        board: Joi.string().min(1).required().messages({
-          'string.min': 'Board required',
-          'string.empty': 'Board required',
-        }),
-        passoutYear: Joi.string().min(1).required().messages({
-          'string.min': 'Passout year required',
-          'string.empty': 'Passout year required',
-        }),
-      }),
-      twelfth: Joi.object({
-        institute: Joi.string().min(1).required().messages({
-          'string.min': 'Institute required',
-          'string.empty': 'Institute required',
-        }),
-        board: Joi.string().min(1).required().messages({
-          'string.min': 'Board required',
-          'string.empty': 'Board required',
-        }),
-        stream: Joi.string().min(1).required().messages({
-          'string.min': 'Stream required',
-          'string.empty': 'Stream required',
-        }),
-        passoutYear: Joi.string().min(1).required().messages({
-          'string.min': 'Passout year required',
-          'string.empty': 'Passout year required',
-        }),
-      }),
-      graduation: Joi.object({
-        institute: Joi.string().min(1).required().messages({
-          'string.min': 'Institute required',
-          'string.empty': 'Institute required',
-        }),
-        course: Joi.string().min(1).required().messages({
-          'string.min': 'Course required',
-          'string.empty': 'Course required',
-        }),
-        type: Joi.string().min(1).required().messages({
-          'string.min': 'Type required',
-          'string.empty': 'Type required',
-        }),
-        passoutYear: Joi.string().min(1).required().messages({
-          'string.min': 'Passout year required',
-          'string.empty': 'Passout year required',
-        }),
-      }),
-      postGraduation: Joi.object({
-        institute: Joi.string().allow('', null),
-        course: Joi.string().allow('', null),
-        type: Joi.string().allow('', null),
-        passoutYear: Joi.string().allow('', null),
-      }),
-    }).required(),
-
-    employment: Joi.array()
-  .items(
-    Joi.object({
-      organization: Joi.string().allow('', null).optional(),
-      from: Joi.string().isoDate().optional().allow('', null),
-      to: Joi.string().isoDate().optional().allow('', null),
-      address: Joi.string().allow('', null).optional(),
-      jobTitle: Joi.string().allow('', null).optional(),
-      reasonForLeaving: Joi.string().allow('', null).optional(),
-      finalSalary: Joi.string().allow('', null).optional(),
-      supervisorName: Joi.string().allow('', null).optional(),
-      supervisorContact: Joi.string().allow('', null).optional(),
-      employmentType: Joi.string().allow('', null).optional(),
-      expectedCTC: Joi.string().allow('', null).optional(),
-      expectedJoiningDate: Joi.string().isoDate().optional().allow('', null),
-    })
-  )
-  .custom((value, helpers) => {
-    if (!value || !Array.isArray(value)) {
-      return value;
-    }
-    
-    for (let i = 0; i < value.length; i++) {
-      const entry = value[i];
-      
-      // Check if entry is effectively empty
-      const isEffectivelyEmpty = 
-        (!entry.organization || entry.organization.trim() === '') &&
-        (!entry.from || entry.from.trim() === '') &&
-        (!entry.to || entry.to.trim() === '') &&
-        (!entry.jobTitle || entry.jobTitle.trim() === '') &&
-        (!entry.address || entry.address.trim() === '') &&
-        (!entry.reasonForLeaving || entry.reasonForLeaving.trim() === '') &&
-        (!entry.finalSalary || entry.finalSalary.trim() === '') &&
-        (!entry.supervisorName || entry.supervisorName.trim() === '') &&
-        (!entry.supervisorContact || entry.supervisorContact.trim() === '') &&
-        (!entry.employmentType || entry.employmentType.trim() === '') &&
-        (!entry.expectedCTC || entry.expectedCTC.trim() === '') &&
-        (!entry.expectedJoiningDate || entry.expectedJoiningDate.trim() === '');
-      
-      if (isEffectivelyEmpty) {
-        continue; // Allow completely empty entries
-      }
-      
-      // If not empty, validate required fields
-      if (!entry.organization || entry.organization.trim() === '') {
-        return helpers.error('array.includesRequiredUnknowns', { 
-          message: `Employment entry ${i + 1}: Organization is required when employment details are provided` 
-        });
-      }
-      
-      if (!entry.from || entry.from.trim() === '') {
-        return helpers.error('array.includesRequiredUnknowns', { 
-          message: `Employment entry ${i + 1}: From date is required when employment details are provided` 
-        });
-      }
-      
-      if (!entry.to || entry.to.trim() === '') {
-        return helpers.error('array.includesRequiredUnknowns', { 
-          message: `Employment entry ${i + 1}: To date is required when employment details are provided` 
-        });
-      }
-      
-      if (!entry.jobTitle || entry.jobTitle.trim() === '') {
-        return helpers.error('array.includesRequiredUnknowns', { 
-          message: `Employment entry ${i + 1}: Job Title is required when employment details are provided` 
-        });
-      }
-    }
-    
-    return value;
-  })
-  .optional(),
-
-
-    medicalInfo: Joi.object({
-      bloodGroup: Joi.string().optional(),
-      hasMedicalHistory: Joi.string().valid("yes", "no").optional(),
-      medicalHistoryDetails: Joi.when(Joi.ref("hasMedicalHistory"), {
-        is: "yes",
-        then: Joi.string().min(1).optional(),
-        otherwise: Joi.optional().allow('', null),
-      }).optional(),
+    emergencyContact: Joi.object({
+      name: text(),
+      relationship: text(),
+      phoneNumber: text(),
     }).optional(),
 
-    backgroundInfo: Joi.object({
-      convicted: Joi.string().valid("yes", "no").required(),
-      convictedDetails: Joi.when(Joi.ref("convicted"), {
-        is: "yes",
-        then: Joi.string().min(1).required(),
-        otherwise: Joi.forbidden(),
-      }),
-      courtProceeding: Joi.string().valid("yes", "no").required(),
-      courtProceedingDetails: Joi.when(Joi.ref("courtProceeding"), {
-        is: "yes",
-        then: Joi.string().min(1).required(),
-        otherwise: Joi.forbidden(),
-      }),
-    }).required(),
-
-    bankDetails: Joi.object({
-      accountHolderName: Joi.string().min(1).required(),
-      bankName: Joi.string().min(1).required(),
-      branchName: Joi.string().min(1).required(),
-      accountNumber: Joi.string().min(8).required(),
-      ifscCode: Joi.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/i).required(),
-      accountType: Joi.string().valid("savings", "current", "fixed", "salary").required(),
-    }).required(),
-
-    documents: Joi.object({
-      // --- Required Documents ---
-      photograph: Joi.string().required(),
-      signature: Joi.string().required(),
-      panCard: Joi.string().required(),
-      aadharCardFront: Joi.string().required(),
-      aadharCardBack: Joi.string().required(),
-      addressProof: Joi.string().required(),
-      tenthMarkSheet: Joi.string().required(),
-      twelfthMarkSheet: Joi.string().required(),
-      graduationProof: Joi.string().required(),
-      updatedResume: Joi.string().required(),
-      cancelledChequeOrPassbook: Joi.string().required(),
-      form11: Joi.string().optional().allow(null, ''),
-
-      // --- Optional Documents ---
-      postGraduationProof: Joi.string().optional().allow(null, ''),
-      offerLetter: Joi.string().optional().allow(null, ''),
-      relievingLetter: Joi.string().optional().allow(null, ''),
-      salarySlipOne: Joi.string().optional().allow(null, ''),
-      salarySlipTwo: Joi.string().optional().allow(null, ''),
-      salarySlipThree: Joi.string().optional().allow(null, ''),
-    }).required(),
-    certification: Joi.optional(),
-    esicDetails: Joi.object({
-      nomineeName: Joi.string().min(1).optional(),
-      relation: Joi.string().min(1).optional(),
-      familyMemberAadhaarNumber: Joi.string().min(1).optional(),
-      nearestDispensaryAddress: Joi.string().min(1).optional(),
+    bloodRelation: Joi.object({
+      hasRelation: Joi.boolean().optional(),
+      details: text(),
     }).optional(),
-  })
-);
+  }).required(),
+
+  addressDetails: Joi.object({
+    currentAddress: addressFormat.optional(),
+    permanentAddress: addressFormat.optional(),
+    sameAsCurrentAddress: Joi.boolean().optional(),
+  }).required(),
+
+  educationDetails: Joi.object({
+    tenth: Joi.object({ institute: text(), board: text(), passoutYear: textPattern(YEAR_REGEX) }).optional(),
+    twelfth: Joi.object({ institute: text(), board: text(), stream: text(), passoutYear: textPattern(YEAR_REGEX) }).optional(),
+    graduation: Joi.object({ institute: text(), course: text(), type: text(), passoutYear: textPattern(YEAR_REGEX) }).optional(),
+    postGraduation: Joi.object({ institute: text(), course: text(), type: text(), passoutYear: textPattern(YEAR_REGEX) }).optional(),
+  }).required(),
+
+  // Organization, Job Title, From and To in each job: checked with the rules
+  employment: Joi.array()
+    .items(
+      Joi.object({
+        organization: text(),
+        from: isoDate(),
+        to: isoDate(),
+        address: text(),
+        jobTitle: text(),
+        reasonForLeaving: text(),
+        finalSalary: text(),
+        supervisorName: text(),
+        supervisorContact: text(),
+        employmentType: text(),
+        expectedCTC: text(),
+        expectedJoiningDate: isoDate(),
+      })
+    )
+    .optional(),
+
+  medicalInfo: Joi.object({
+    bloodGroup: text(),
+    hasMedicalHistory: yesNo(),
+    medicalHistoryDetails: text(),
+  }).optional(),
+
+  backgroundInfo: Joi.object({
+    convicted: yesNo(),
+    convictedDetails: text(),
+    courtProceeding: yesNo(),
+    courtProceedingDetails: text(),
+  }).optional(),
+
+  bankDetails: Joi.object({
+    accountHolderName: text(),
+    bankName: text(),
+    branchName: text(),
+    accountNumber: Joi.string().allow('', null).min(8).optional(),
+    ifscCode: Joi.string().allow('', null).regex(/^[A-Z]{4}0[A-Z0-9]{6}$/i).optional(),
+    accountType: Joi.string().valid('savings', 'current', 'fixed', 'salary').allow('', null).optional(),
+  }).optional(),
+
+  documents: Joi.object({
+    photograph: text(),
+    signature: text(),
+    panCard: text(),
+    aadharCardFront: text(),
+    aadharCardBack: text(),
+    addressProof: text(),
+    tenthMarkSheet: text(),
+    twelfthMarkSheet: text(),
+    graduationProof: text(),
+    updatedResume: text(),
+    cancelledChequeOrPassbook: text(),
+    form11: text(),
+    postGraduationProof: text(),
+    offerLetter: text(),
+    relievingLetter: text(),
+    salarySlipOne: text(),
+    salarySlipTwo: text(),
+    salarySlipThree: text(),
+  }).required(),
+  certification: Joi.optional(),
+  esicDetails: Joi.object({
+    nomineeName: text(),
+    relation: text(),
+    familyMemberAadhaarNumber: text(),
+    nearestDispensaryAddress: text(),
+  }).optional(),
+}).unknown(true);
 
 module.exports = {
   candidateCreateSchema,
