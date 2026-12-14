@@ -12,6 +12,7 @@ const Candidate = require('../models/candidateModel');
 const UserDetails = require('../models/userDetailsModel');
 const ApiError = require('../utility/ApiError');
 const { generateCIFToken } = require('../utility/common');
+const cifRules = require('../utility/cifRules');
 
 const WAITING = ['pending', 'draft', 'resent', 'redraft'];
 const IN_REVIEW = ['submitted', 'resubmitted', 'underReview'];
@@ -97,6 +98,28 @@ const flatten = (details) => {
   return out;
 };
 
+/** Who a CIF belongs to, for the Employment Type rules (src/config/cifFieldRules.json). */
+const ruleContext = (candidate) => ({
+  employeeStatus: candidate?.employeeStatus,
+  employmentType: candidate?.employmentType,
+  esicRequired: !!candidate?.esicRequired,
+});
+
+/**
+ * The rules context for the form behind a CIF link. An employee's own form
+ * follows their employment type; ESIC Required comes from their CIF record.
+ */
+const ruleContextForEmail = async (email, User) => {
+  const candidate = await Candidate.findOne({ personalEmail: email, isDeleted: false, status: { $ne: 'backout' } })
+    .select('employeeStatus esicRequired')
+    .lean();
+  const user = User ? await User.findOne({ email, isDeleted: false }).select('employmentType').lean() : null;
+  if (user) {
+    return { employmentType: user.employmentType, employeeStatus: user.employmentType ? undefined : candidate?.employeeStatus, esicRequired: !!candidate?.esicRequired };
+  }
+  return ruleContext(candidate);
+};
+
 const getCandidate = async (id) => {
   const candidate = await Candidate.findById(id);
   if (!candidate || candidate.isDeleted) {
@@ -156,8 +179,13 @@ const logInvited = async (candidate, user) => {
 };
 
 /** Edit details: only while the candidate still has the form. */
-const updateInvite = async (id, data, user) => {
+const updateInvite = async (id, rawData, user) => {
   const candidate = await getCandidate(id);
+  // ESIC Required can't be set for an Employment Type without ESIC (Freelancer, Contract)
+  const nextType = rawData?.employeeStatus !== undefined ? rawData.employeeStatus : candidate.employeeStatus;
+  const data =
+    rawData?.esicRequired && !cifRules.esicAllowedFor(nextType) ? { ...rawData, esicRequired: false } : rawData;
+
   if (!WAITING.includes(candidate.status)) {
     throw new ApiError(
       httpStatus.BAD_REQUEST,
@@ -189,6 +217,12 @@ const updateInvite = async (id, data, user) => {
     else changes.push(`${label}: ${candidate[key] ?? '—'} → ${next ?? '—'}`);
     candidate[key] = next === '' && key === 'department' ? undefined : next;
   });
+
+  // ESIC Required only for the Employment Types that have ESIC (Full time, Intern)
+  if (candidate.esicRequired && !cifRules.esicAllowedFor(candidate.employeeStatus)) {
+    candidate.esicRequired = false;
+    if (!changes.some((c) => c.startsWith('ESIC required'))) changes.push('ESIC required: true → false');
+  }
 
   if (!changes.length) return { candidate, emailChanged: false, token: null };
 
@@ -295,8 +329,12 @@ const prepareSubmit = async (email, data, uploadedKeys = []) => {
   }
 
   if (changes) {
+    const ctx = ruleContext(candidate);
     const untouched = (candidate.review.flagged || []).filter((f) => {
+      // An item the candidate's answer has since hidden (UAN after PF = No) needs no change
+      if (!cifRules.isPathVisible(f.path, data, ctx)) return false;
       if (changedPaths.has(f.path)) return false;
+
       // A list item (e.g. one employment entry) counts when anything in it changed
       return ![...changedPaths].some((p) => p.startsWith(`${f.path}.`));
     });
@@ -477,6 +515,15 @@ const sendBack = async (id, { items, note, total }, user) => {
   }
 
   const details = candidate.userDetails ? await UserDetails.findById(candidate.userDetails) : null;
+  // Only items this candidate is asked can be sent back (Employment Type rules)
+  const plainDetails = details?.toObject ? details.toObject() : details || {};
+  const hidden = flagged.filter((i) => !cifRules.isPathVisible(i.path, plainDetails, ruleContext(candidate)));
+  if (hidden.length) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      `These aren't asked of this candidate, so they can't be sent back: ${hidden.map((i) => i.label).join(', ')}.`
+    );
+  }
   const flat = flatten(details);
   const docs = details?.documents?.toObject ? details.documents.toObject() : details?.documents || {};
 
@@ -625,6 +672,9 @@ const reactivate = async (id, user) => {
 
 module.exports = {
   WAITING,
+  ruleContext,
+  ruleContextForEmail,
+
   IN_REVIEW,
   BACKOUT_REASONS,
   STATUS_LABEL,

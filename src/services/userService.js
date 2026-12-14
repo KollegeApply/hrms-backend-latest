@@ -42,6 +42,10 @@ const {
   getNoticePeriod,
 } = require('../utility/employmentUtils');
 const { PROBATION_STATUS, EMPLOYEE_STATUS, EMPLOYMENT_TYPES } = require('../utility/constants');
+
+/** Employment types whose personal and official email may be the same. */
+const SHARED_EMAIL_TYPES = [EMPLOYMENT_TYPES.CONTRACT, EMPLOYMENT_TYPES.FREELANCER];
+
 const teamViewService = require('./teamViewService');
 const Resignation = require('../models/resignationModel');
 const EmployeeExit = require('../models/employeeExitModel');
@@ -831,13 +835,13 @@ class UserService {
         getNoticePeriod(userData.employmentType, userData.probationStatus);
     }
 
-    // Only Contract users may use the same email for personal and official.
+    // Only Contract and Freelancer users may use the same email for personal and official.
     if (
       userData?.personalEmail &&
       userData?.email &&
       userData.personalEmail.trim().toLowerCase() ===
         userData.email.trim().toLowerCase() &&
-      userData?.employmentType !== EMPLOYMENT_TYPES.CONTRACT
+      !SHARED_EMAIL_TYPES.includes(userData?.employmentType)
     ) {
       throw new ApiError(
         httpStatus.BAD_REQUEST,
@@ -1077,7 +1081,7 @@ class UserService {
       if (
         official &&
         personal.trim().toLowerCase() === official &&
-        employmentType !== EMPLOYMENT_TYPES.CONTRACT
+        !SHARED_EMAIL_TYPES.includes(employmentType)
       ) {
         throw new ApiError(
           httpStatus.BAD_REQUEST,
