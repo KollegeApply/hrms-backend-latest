@@ -34,7 +34,9 @@ class DesignationService {
       }
     });
 
+    // Designations turned off in the Dropdown Center are not offered.
     return [...byKey.values()]
+      .filter((d) => d.isActive !== false)
       .map(({ count, ...d }) => d)
       .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   }

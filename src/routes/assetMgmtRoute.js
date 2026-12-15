@@ -45,5 +45,7 @@ router.post('/requests/:id/cancel', c.cancelRequest);
 router.post('/requests/:id/acknowledge', c.acknowledgeRequest);
 router.post('/requests/:id/repair-send', c.repairSend);
 router.post('/requests/:id/repair-back', c.repairBack);
+router.post('/requests/:id/founder-decide', c.founderDecide);
+router.post('/requests/:id/mark-ordered', c.markOrdered);
 
 module.exports = router;

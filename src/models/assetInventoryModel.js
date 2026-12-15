@@ -206,6 +206,8 @@ const assetInventorySchema = new Schema(
     verification: { type: verificationSchema, default: undefined },
     verifications: { type: [verificationSchema], default: [] },
     history: { type: [historySchema], default: [] },
+    /** Set when the asset was bought for a purchase request. */
+    purchaseRequest: { type: Schema.Types.ObjectId, ref: 'AssetTicket' },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }

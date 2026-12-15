@@ -12,6 +12,8 @@ const assetBrandSchema = new mongoose.Schema(
       unique: true,
     },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    /** Dropdown Center: inactive brands are hidden from the Add asset form. */
+    isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
