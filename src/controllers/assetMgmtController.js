@@ -126,6 +126,20 @@ module.exports = {
       'Sent to repair'
     )
   ),
+  founderDecide: catchAsync(async (req, res) =>
+    ok(
+      res,
+      await tickets.founderDecide(req.user, req.params.id, req.body),
+      'Saved'
+    )
+  ),
+  markOrdered: catchAsync(async (req, res) =>
+    ok(
+      res,
+      await tickets.markOrdered(req.user, req.params.id, req.body),
+      'Marked as ordered'
+    )
+  ),
   repairBack: catchAsync(async (req, res) =>
     ok(
       res,

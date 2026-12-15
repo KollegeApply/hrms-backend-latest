@@ -129,7 +129,8 @@ const storeType = (type) => {
 
 // ---------------------------------------------------------------- requests
 
-const REQUEST_KINDS = ['New asset', 'Replacement', 'Repair', 'Return'];
+/** Purchase: an item the company doesn't have; the Founder approves the budget. */
+const REQUEST_KINDS = ['New asset', 'Replacement', 'Repair', 'Return', 'Purchase'];
 const REQUEST_STATUS = {
   PENDING_TL: 'Pending TL',
   PENDING_ADMIN: 'Pending Admin',
@@ -139,12 +140,19 @@ const REQUEST_STATUS = {
   FULFILLED: 'Fulfilled',
   REJECTED: 'Rejected',
   CANCELLED: 'Cancelled',
+  /** Purchase requests: Founder approves the budget, then IT Admin buys it. */
+  PENDING_FOUNDER: 'Pending Founder',
+  PENDING_PURCHASE: 'Pending purchase',
+  ORDERED: 'Ordered',
 };
 const OPEN_REQUEST = [
   REQUEST_STATUS.PENDING_TL,
   REQUEST_STATUS.PENDING_ADMIN,
   REQUEST_STATUS.AT_SERVICE,
   REQUEST_STATUS.PENDING_ACK,
+  REQUEST_STATUS.PENDING_FOUNDER,
+  REQUEST_STATUS.PENDING_PURCHASE,
+  REQUEST_STATUS.ORDERED,
 ];
 const PRIORITIES = ['Low', 'Normal', 'Urgent'];
 const REQUEST_REASONS = {
@@ -176,7 +184,27 @@ const REQUEST_REASONS = {
     'Moving to another device',
     'Other',
   ],
+  Purchase: [
+    'Not available in company',
+    'Role needs special equipment',
+    'Client / project requirement',
+    'Other',
+  ],
 };
+
+/** Category of a purchase request (Dropdown Center list purchaseCategories). */
+const PURCHASE_CATEGORIES = [
+  'Laptops',
+  'Phones',
+  'Displays',
+  'Peripherals',
+  'Accessories',
+  'Other',
+];
+/** Who will use a purchased item. */
+const PURCHASE_FOR = ['Just me', 'My team'];
+/** The Founder has 48 hours to decide a purchase budget. */
+const FOUNDER_HOURS = 48;
 
 const REMOVAL_REASONS = [
   'Scrapped',
@@ -209,10 +237,12 @@ const csv = (v) =>
  * ASSEST_APPROVAL_EMAIL; several emails can be given, comma-separated.
  */
 const approverEmails = () => csv(process.env.ASSEST_APPROVAL_EMAIL);
-/** CC on the day-6 verification summary (PRD section 10): env ADMIN_EMAILS plus the approver. */
-const reportCcEmails = () => [
-  ...new Set([...csv(process.env.ADMIN_EMAILS), ...approverEmails()]),
-];
+/**
+ * CC on the day-6 verification summary (PRD section 10): ADMIN_EMAILS_<TEAM>
+ * of every team (the summary is company-wide) plus the approver.
+ */
+// eslint-disable-next-line no-use-before-define
+const reportCcEmails = () => [...new Set([...founderEmails(), ...approverEmails()])];
 
 const ROLE = {
   IT_ADMIN: 'IT',
@@ -226,10 +256,68 @@ const canManage = (u) => isItAdmin(u) || isSuperAdmin(u);
 const isShivam = (u) =>
   !!u?.email && approverEmails().includes(String(u.email).toLowerCase());
 const canDecideApprovals = (u) => isShivam(u) || isSuperAdmin(u);
+/**
+ * The Founder: approves purchase budgets and manages the Dropdown Center.
+ * The same way as the rest of HRMS: env ADMIN_EMAILS_<TEAM> of the team
+ * (getTeamEmailConfig). No team: the lists of every team.
+ */
+const founderEmails = (team) => {
+  const teams = team ? [team] : ['SD', 'KAP'];
+  const out = [];
+  teams.forEach((t) => {
+    try {
+      // eslint-disable-next-line global-require
+      const { getTeamEmailConfig } = require('./constants');
+      out.push(...(getTeamEmailConfig(t)?.ADMIN_EMAILS || []));
+    } catch {
+      // getTeamEmailConfig throws when other mail settings are missing; read the same key.
+      out.push(...csv(process.env[`ADMIN_EMAILS_${String(t).toUpperCase()}`]));
+    }
+  });
+  return [...new Set(out.map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
+};
+/** Founder = the user's email is in ADMIN_EMAILS_<TEAM> of their own team. */
+const isFounder = (u) => {
+  if (!u?.email || !u?.team) return false;
+  return founderEmails(u.team).includes(String(u.email).toLowerCase());
+};
+/** Approves a purchase budget: the Founder or Super Admin. */
+const canDecidePurchase = (u) => isFounder(u) || isSuperAdmin(u);
 const isTeamLead = (u) => ['teamlead', 'subteamlead'].includes(u?.role);
 const isHr = (u) => ['hr', 'subadmin'].includes(u?.role);
 /** These people's own requests skip the TL step. */
 const skipsTlStep = (u) => isTeamLead(u) || isHr(u) || canManage(u);
+
+// ---------------------------------------------------------------- email routing
+
+/**
+ * Who gets each request email (PRD · Emails at every step). Recipients:
+ * raiser, tl (the raiser's TL; dropped when the request has no TL step),
+ * it (IT_EMAIL_<TEAM>), founder (ADMIN_EMAILS_<TEAM>), finance (Finance department users).
+ * An address in both To and Cc is sent once, in To.
+ */
+const ASSET_MAIL_ROUTES = {
+  // item in the list
+  'raised-tl': { to: ['tl'], cc: [] },
+  'raised-it': { to: ['it'], cc: [] },
+  'raised-me': { to: ['raiser'], cc: [] },
+  'tl-reminder': { to: ['tl'], cc: ['it'] },
+  'tl-approved': { to: ['it'], cc: ['raiser'] },
+  rejected: { to: ['raiser'], cc: ['tl'] },
+  assigned: { to: ['raiser'], cc: [] },
+  acknowledged: { to: ['it'], cc: [] },
+  'repair-sent': { to: ['raiser'], cc: [] },
+  'repair-back': { to: ['raiser'], cc: [] },
+  fulfilled: { to: ['raiser'], cc: [] },
+  // item not in the list
+  'purchase-raised': { to: ['founder', 'it'], cc: ['tl'] },
+  'purchase-raised-me': { to: ['raiser'], cc: [] },
+  'purchase-reminder': { to: ['founder'], cc: ['it'] },
+  'purchase-approved': { to: ['it'], cc: ['raiser', 'finance'] },
+  'purchase-rejected': { to: ['raiser'], cc: ['it', 'tl'] },
+  'purchase-ordered': { to: ['raiser'], cc: [] },
+  'purchase-closed': { to: ['it'], cc: ['founder'] },
+};
 
 // ---------------------------------------------------------------- working days
 
@@ -377,6 +465,13 @@ module.exports = {
   OPEN_REQUEST,
   PRIORITIES,
   REQUEST_REASONS,
+  PURCHASE_CATEGORIES,
+  PURCHASE_FOR,
+  FOUNDER_HOURS,
+  ASSET_MAIL_ROUTES,
+  founderEmails,
+  isFounder,
+  canDecidePurchase,
   REMOVAL_REASONS,
   REQUEST_STEP_WORKING_DAYS,
   APPROVAL_HOURS,

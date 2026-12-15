@@ -1119,6 +1119,10 @@ const getOverdueActions = async (actor) => {
 
 /** For the HRMS strip and blocked screens. */
 const getPendingActions = async (actor) => {
+  // Role admin (Super Admin) is never blocked: Meetings, Tickets and Expenses stay open.
+  if (actor?.role === 'admin') {
+    return { blocked: false, features: BLOCKED_FEATURES, count: 0, items: [] };
+  }
   const resignationItems = (await getOverdueActions(actor)).map((it) => ({ ...it, module: 'resignation' }));
   // Assets module: overdue monthly verification, or Shivam's overdue approvals.
   // eslint-disable-next-line global-require

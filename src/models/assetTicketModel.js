@@ -17,12 +17,34 @@ const activitySchema = new Schema(
   { _id: false }
 );
 
+const purchaseSchema = new Schema(
+  {
+    itemName: { type: String, trim: true, maxlength: 120 },
+    category: { type: String, trim: true },
+    qty: { type: Number, min: 1, max: 50, default: 1 },
+    costPerUnit: { type: Number, min: 0 },
+    links: {
+      type: [{ type: String, trim: true }],
+      validate: [(v) => !v || v.length <= 3, 'Up to 3 links.'],
+    },
+    why: { type: String, trim: true, maxlength: 500 },
+    forWho: { type: String, trim: true },
+    decidedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    decidedByName: { type: String, trim: true },
+    decidedAt: Date,
+    founderComment: { type: String, trim: true, maxlength: 1000 },
+    orderedAt: Date,
+    expectedBy: Date,
+  },
+  { _id: false }
+);
+
 const assetTicketSchema = new Schema(
   {
     reqNo: { type: Number, required: true, unique: true },
     kind: {
       type: String,
-      enum: ['New asset', 'Replacement', 'Repair', 'Return'],
+      enum: ['New asset', 'Replacement', 'Repair', 'Return', 'Purchase'],
       required: true,
     },
     employee: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -51,6 +73,9 @@ const assetTicketSchema = new Schema(
         'Fulfilled',
         'Rejected',
         'Cancelled',
+        'Pending Founder',
+        'Pending purchase',
+        'Ordered',
       ],
       required: true,
     },
@@ -60,7 +85,7 @@ const assetTicketSchema = new Schema(
     tlName: { type: String, trim: true },
     dueAt: Date,
     rejectionReason: { type: String, trim: true, maxlength: 1000 },
-    rejectedAt: { type: String, enum: ['TL', 'IT Admin', null], default: null },
+    rejectedAt: { type: String, enum: ['TL', 'IT Admin', 'Founder', null], default: null },
     vendor: { type: String, trim: true },
     repairIssue: { type: String, trim: true },
     backBy: Date,
@@ -75,6 +100,11 @@ const assetTicketSchema = new Schema(
     acknowledgedAt: Date,
     acknowledgeComment: { type: String, trim: true, maxlength: 1000 },
     activity: { type: [activitySchema], default: [] },
+    /** Purchase requests only: the item the company doesn't have. */
+    purchase: {
+      type: purchaseSchema,
+      default: undefined,
+    },
     team: { type: String, trim: true },
   },
   { timestamps: true }

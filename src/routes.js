@@ -11,6 +11,7 @@ const thirdPartyRoutes = require('./routes/thirdpartyRoute');
 const statsRoutes = require('./routes/statsRoute');
 const assetRoutes = require('./routes/assetRoute');
 const assetMgmtRoutes = require('./routes/assetMgmtRoute');
+const dropdownRoutes = require('./routes/dropdownRoute');
 const ticketRoutes = require('./routes/ticketRoute')
 const meetingRoutes = require('./routes/meetingRoute');
 const feedbackRoutes = require('./routes/feedbackRoute');
@@ -76,6 +77,10 @@ const defaultRoutes = [
   {
     path: `/api/${apiVersion}/asset-mgmt`,
     route: assetMgmtRoutes,
+  },
+  {
+    path: `/api/${apiVersion}/dropdowns`,
+    route: dropdownRoutes,
   },
   {
     path: `/api/${apiVersion}/tickets`,

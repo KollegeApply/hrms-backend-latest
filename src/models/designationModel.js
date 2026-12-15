@@ -25,6 +25,8 @@ const designationSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    /** Dropdown Center: inactive designations are hidden from forms. */
+    isActive: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

@@ -292,17 +292,46 @@ const nextAssetId = async () => {
   return `AST${String(counter.seq).padStart(3, '0')}`;
 };
 
+// ---------------------------------------------------------------- Dropdown Center
+
+/** Active values of a Dropdown Center list (falls back to the constants). */
+const dd = () => require('./dropdownService'); // eslint-disable-line global-require
+const activeList = async (id, fallback) => {
+  try {
+    const keys = await dd().activeKeys(id);
+    return keys && keys.length ? keys : fallback;
+  } catch {
+    return fallback;
+  }
+};
+const labelsOf = async (id) => {
+  try {
+    return Object.fromEntries(
+      (await dd().activeValues(id)).map((v) => [v.key, v.label])
+    );
+  } catch {
+    return {};
+  }
+};
+
 // ---------------------------------------------------------------- brands
 
 const getBrands = async () => {
   const [saved, used] = await Promise.all([
-    AssetBrand.find().select('name').lean(),
+    AssetBrand.find().select('name isActive').lean(),
     AssetInventory.distinct('brand', { isDeleted: { $ne: true } }),
   ]);
   const map = new Map();
-  [...R.DEFAULT_BRANDS, ...saved.map((b) => b.name), ...used].forEach((b) => {
+  // Brands turned off in the Dropdown Center stay off, even if used.
+  const off = new Set(
+    saved
+      .filter((b) => b.isActive === false)
+      .map((b) => String(b.name).trim().toLowerCase())
+  );
+  [...saved.map((b) => b.name), ...R.DEFAULT_BRANDS, ...used].forEach((b) => {
     const name = String(b || '').trim();
-    if (name && !map.has(name.toLowerCase())) map.set(name.toLowerCase(), name);
+    if (name && !off.has(name.toLowerCase()) && !map.has(name.toLowerCase()))
+      map.set(name.toLowerCase(), name);
   });
   return [...map.values()].sort((a, b) => a.localeCompare(b));
 };
@@ -402,6 +431,24 @@ const getMeta = async (rawActor) => {
         })
       : 0,
   ]);
+  const [purchasePending, founderPending] = await Promise.all([
+    manage
+      ? AssetTicket.countDocuments({
+          status: {
+            $in: [
+              R.REQUEST_STATUS.PENDING_PURCHASE,
+              R.REQUEST_STATUS.ORDERED,
+              ...(R.canDecidePurchase(actor)
+                ? [R.REQUEST_STATUS.PENDING_FOUNDER]
+                : []),
+            ],
+          },
+        })
+      : 0,
+    R.canDecidePurchase(actor)
+      ? AssetTicket.countDocuments({ status: R.REQUEST_STATUS.PENDING_FOUNDER })
+      : 0,
+  ]);
   const toVerify = mine.filter(
     (a) => R.verificationStatus(a, cycle) === 'Not verified'
   ).length;
@@ -423,13 +470,60 @@ const getMeta = async (rawActor) => {
     tabs.push({
       id: 'allreq',
       label: 'Requests',
-      badge: adminPending + tlPendingAll,
+      badge: adminPending + tlPendingAll + purchasePending,
     });
     tabs.push({ id: 'ver', label: 'Verification', badge: mismatch });
   }
+  // The Founder sees purchase requests (Super Admin already has Requests).
+  if (!manage && R.canDecidePurchase(actor))
+    tabs.push({ id: 'allreq', label: 'Purchase requests', badge: founderPending });
   if (decide) tabs.push({ id: 'appr', label: 'Approvals', badge: approvals });
   if (!manage && canViewInventory(actor))
     tabs.push({ id: 'inv', label: 'Inventory' });
+
+  const myTl = actor.teamLeadId
+    ? await User.findById(actor.teamLeadId).select('firstName lastName').lean()
+    : null;
+  // Values from the Dropdown Center (active only, in their set order).
+  const types = await activeList('assetTypes', R.ASSET_TYPES);
+  const requestReasons = {};
+  for (const kind of R.REQUEST_KINDS) {
+    // eslint-disable-next-line no-await-in-loop
+    requestReasons[kind] = await activeList(
+      `requestReasons.${kind}`,
+      R.REQUEST_REASONS[kind] || []
+    );
+  }
+  const lists = {
+    types,
+    ownership: await activeList('ownership', R.OWNERSHIP_TYPES),
+    conditions: (await activeList('conditions', R.CONDITIONS)).map(cap),
+    requestKinds: R.REQUEST_KINDS,
+    requestReasons,
+    priorities: await activeList('priorities', R.PRIORITIES),
+    removalReasons: await activeList('removalReasons', R.REMOVAL_REASONS),
+    purchaseCategories: await activeList(
+      'purchaseCategories',
+      R.PURCHASE_CATEGORIES
+    ),
+    slots: Object.fromEntries(
+      [...new Set([...R.ASSET_TYPES, ...types])].map((t) => [t, R.photoSlots(t)])
+    ),
+    warrantyMonths: R.WARRANTY_MONTHS,
+    warrantyOptions: R.WARRANTY_OPTIONS,
+    /** Display labels (a rename in the Dropdown Center changes only these). */
+    labels: {
+      types: await labelsOf('assetTypes'),
+      purchaseCategories: await labelsOf('purchaseCategories'),
+      priorities: await labelsOf('priorities'),
+      reasons: Object.assign(
+        {},
+        ...(await Promise.all(
+          R.REQUEST_KINDS.map((k) => labelsOf(`requestReasons.${k}`))
+        ))
+      ),
+    },
+  };
 
   return {
     title: manage ? 'Asset Management' : 'Assets',
@@ -438,6 +532,8 @@ const getMeta = async (rawActor) => {
       name: fullName(actor),
       employeeId: actor.employeeId || '',
       role: actor.role,
+      department: actor.department?.name || '',
+      teamLead: myTl ? fullName(myTl) : '',
     },
     roles: {
       manage,
@@ -449,6 +545,8 @@ const getMeta = async (rawActor) => {
       hr,
       inventoryViewer: canViewInventory(actor),
       skipsTl: R.skipsTlStep(actor) || !actor.teamLeadId,
+      founder: R.isFounder(actor),
+      decidePurchase: R.canDecidePurchase(actor),
     },
     tabs,
     cycle: {
@@ -458,18 +556,7 @@ const getMeta = async (rawActor) => {
         (a) => R.normalizeStatus(a.status) === R.STATUS.ALLOCATED
       ).length,
     },
-    lists: {
-      types: R.ASSET_TYPES,
-      ownership: R.OWNERSHIP_TYPES,
-      conditions: R.CONDITIONS.map(cap),
-      requestKinds: R.REQUEST_KINDS,
-      requestReasons: R.REQUEST_REASONS,
-      priorities: R.PRIORITIES,
-      removalReasons: R.REMOVAL_REASONS,
-      slots: Object.fromEntries(R.ASSET_TYPES.map((t) => [t, R.photoSlots(t)])),
-      warrantyMonths: R.WARRANTY_MONTHS,
-      warrantyOptions: R.WARRANTY_OPTIONS,
-    },
+    lists,
     brands: manage ? await getBrands() : [],
     stock: await stockByType(),
   };
@@ -794,9 +881,25 @@ const createAsset = async (rawActor, body, files) => {
   const condition = String(body.condition || '')
     .trim()
     .toLowerCase();
-  if (!R.ASSET_TYPES.includes(type)) throw bad('Pick the asset type.');
-  if (!R.OWNERSHIP_TYPES.includes(ownership))
+  const [types, ownerships] = await Promise.all([
+    activeList('assetTypes', R.ASSET_TYPES),
+    activeList('ownership', R.OWNERSHIP_TYPES),
+  ]);
+  if (!types.includes(type)) throw bad('Pick the asset type.');
+  if (!ownerships.includes(ownership))
     throw bad('Pick the primary asset type.');
+  // Bought for a purchase request: link it, so its History says so.
+  let purchaseTicket = null;
+  if (body.purchaseRequestId) {
+    if (!isValidId(body.purchaseRequestId)) throw bad('Request not found.');
+    purchaseTicket = await AssetTicket.findById(body.purchaseRequestId);
+    if (
+      !purchaseTicket ||
+      purchaseTicket.kind !== 'Purchase' ||
+      purchaseTicket.status !== R.REQUEST_STATUS.ORDERED
+    )
+      throw bad('This purchase request is not waiting for the item.');
+  }
   if (!name || !brand || !serial) throw bad('Fill in all the required fields.');
   if (!R.CONDITIONS.includes(condition)) throw bad('Pick the condition.');
   if (await serialTaken(serial))
@@ -851,10 +954,21 @@ const createAsset = async (rawActor, body, files) => {
     warrantyMonths,
     photos,
     createdBy: actor.id,
+    purchaseRequest: purchaseTicket?._id,
     history: [
       history(actor, 'added', `Added to inventory by ${actorLabel(actor)}`, {
         photos,
       }),
+      ...(purchaseTicket
+        ? [
+            history(
+              actor,
+              'purchase',
+              `Bought for ${mail.reqId(purchaseTicket)} (${purchaseTicket.purchase?.itemName || purchaseTicket.assetType})`,
+              { ref: mail.reqId(purchaseTicket) }
+            ),
+          ]
+        : []),
       history(
         actor,
         'invoice',
@@ -878,7 +992,16 @@ const createAsset = async (rawActor, body, files) => {
   ).catch(() => {});
   await logAction(actor, 'Asset added', `${assetId} · ${name} (${serial})`, {
     asset: asset._id,
+    ticket: purchaseTicket?._id,
   });
+  if (purchaseTicket) {
+    purchaseTicket.activity.push({
+      text: `Added to inventory as ${assetId} (${name}) by ${actorLabel(actor)} · next: assign it`,
+      by: actor.id,
+      byName: actorLabel(actor),
+    });
+    await purchaseTicket.save();
+  }
   const cycle = await R.getCycle();
   return decorate(asset, cycle);
 };
@@ -916,16 +1039,20 @@ const assignAsset = async (rawActor, id, body, files) => {
   if (body.ticketId) {
     if (!isValidId(body.ticketId)) throw bad('Request not found.');
     ticket = await AssetTicket.findById(body.ticketId);
+    const isPurchase = ticket?.kind === 'Purchase';
     if (
       !ticket ||
-      ticket.status !== R.REQUEST_STATUS.PENDING_ADMIN ||
-      !['New asset', 'Replacement'].includes(ticket.kind)
+      (isPurchase
+        ? ticket.status !== R.REQUEST_STATUS.ORDERED
+        : ticket.status !== R.REQUEST_STATUS.PENDING_ADMIN ||
+          !['New asset', 'Replacement'].includes(ticket.kind))
     ) {
       throw bad('This request is not waiting to be fulfilled.');
     }
     if (idOf(ticket.employee) !== String(employee._id))
       throw bad('This request is for someone else.');
-    if (!sameFamily(ticket.assetType, type))
+    // A bought item can be any type; in-list requests need the same type.
+    if (!isPurchase && !sameFamily(ticket.assetType, type))
       throw bad(`This request needs a ${ticket.assetType}.`);
   }
   const requestComment = String(body.comment || '')
@@ -1345,7 +1472,8 @@ const requestRemoval = async (rawActor, id, body) => {
   const remarks = String(body.remarks || '')
     .trim()
     .slice(0, 2000);
-  if (!R.REMOVAL_REASONS.includes(reason)) throw bad('Pick a reason.');
+  const removalReasons = await activeList('removalReasons', R.REMOVAL_REASONS);
+  if (!removalReasons.includes(reason)) throw bad('Pick a reason.');
   if (!remarks) throw bad('Remarks are required.');
   const approval = await AssetApproval.create({
     kind: 'removal',
@@ -1515,7 +1643,7 @@ const decideApproval = async (rawActor, id, body) => {
     }
   );
   const requester = await User.findById(approval.requestedBy)
-    .select('email')
+    .select('email team')
     .lean();
   mail.approvalDecided(approval, asset, actor, requester);
   return shapeApproval({ ...approval.toObject(), asset: asset.toObject() });
@@ -1577,7 +1705,7 @@ const verifyAsset = async (rawActor, id, body, files) => {
   if (!ok) {
     mail.send({
       template: 'V-MISMATCH',
-      to: await mail.itAdminEmails(),
+      to: await mail.itAdminEmails(actor.team),
       asset: asset._id,
       actor,
       subject: `Serial mismatch: ${asset.assetName} (${asset.assetId}) · ${fullName(actor)}`,
@@ -2074,6 +2202,13 @@ const runDaily = async (now = new Date()) => {
       await x.save();
       summary.reminders += 1;
     }
+  }
+  // TL (2 working days) and Founder (48 hours) reminders on requests.
+  try {
+    // eslint-disable-next-line global-require
+    summary.requestReminders = await require('./assetTicketService').remindOverdue(now);
+  } catch (err) {
+    summary.requestReminders = `failed: ${err?.message || err}`;
   }
   return summary;
 };
