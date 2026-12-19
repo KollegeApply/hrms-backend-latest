@@ -1,0 +1,93 @@
+name: Deploy STAGE
+
+# Runs whenever anything lands on stage (PR merge or direct push).
+# Can also be started by hand from the Actions tab ("Run workflow").
+on:
+  push:
+    branches:
+      - stage
+  workflow_dispatch:
+
+# One deploy at a time for this repo; a newer merge waits for the running one.
+concurrency:
+  group: deploy-stage
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to STAGE VM
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Setup SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEV_VM_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H ${{ secrets.DEV_VM_HOST }} >> ~/.ssh/known_hosts
+
+      # Runs the same script used for manual deploys on the VM (~/hrms-deploy-stage.sh).
+      # -l loads the login profile so node/npm/pm2 are on PATH. The script stops on the
+      # first failing command (set -e), so a failed pull/install/build fails this step.
+      - name: Run deploy script on VM
+        run: |
+          ssh -o ServerAliveInterval=30 \
+            ${{ secrets.DEV_VM_USER }}@${{ secrets.DEV_VM_HOST }} \
+            'flock -w 1800 /tmp/hrms-stage-deploy.lock bash -l ~/hrms-deploy-stage.sh'
+
+      # pm2 restart/reload succeeds even if the app crashes right after, so check PM2 ourselves:
+      # every app must be "online" and not restarting 30s after the deploy.
+      - name: Check app is running (PM2)
+        run: |
+          ssh -o ServerAliveInterval=30 \
+            ${{ secrets.DEV_VM_USER }}@${{ secrets.DEV_VM_HOST }} 'bash -l -s' <<'EOF'
+          set -e
+          APPS="stage-hrms-backend stage-hrms-frontend"
+          sleep 30
+          pm2 jlist | APPS="$APPS" node -e '
+            let s = "";
+            process.stdin.on("data", d => s += d).on("end", () => {
+              const list = JSON.parse(s.slice(s.indexOf("[")));
+              const bad = [];
+              for (const name of process.env.APPS.split(" ")) {
+                const procs = list.filter(x => x.name === name);
+                if (!procs.length) { console.error("PM2 app not found: " + name); bad.push(name); continue; }
+                for (const p of procs) {
+                  const st = p.pm2_env.status;
+                  const up = Math.round((Date.now() - p.pm2_env.pm_uptime) / 1000);
+                  console.log(name + ": status=" + st + ", up " + up + "s, restarts=" + p.pm2_env.restart_time);
+                  if (st !== "online" || up < 25) bad.push(name);
+                }
+              }
+              if (bad.length) { console.error("Not stable after deploy: " + [...new Set(bad)].join(", ")); process.exit(1); }
+            });'
+          EOF
+
+  notify:
+    name: Slack notification
+    needs: deploy
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send Slack message
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_TOOLS }}
+          STATUS: ${{ needs.deploy.result }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$STATUS" in
+            success)   ICON="✅ SUCCESS" ;;
+            cancelled) ICON="⚠️ CANCELLED" ;;
+            *)         ICON="❌ FAILED" ;;
+          esac
+          MSG=$(printf '%s' "$COMMIT_MSG" | head -n 1)
+          TEXT=$(printf '%s | STAGE deploy | %s\nBy: %s | Commit: %s %s\nLogs: %s' \
+            "$ICON" "$REPO" "$ACTOR" "${SHA:0:7}" "$MSG" "$RUN_URL")
+          jq -n --arg text "$TEXT" '{text: $text}' \
+            | curl -sS -X POST -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK"
