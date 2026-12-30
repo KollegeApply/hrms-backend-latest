@@ -115,6 +115,12 @@ function applyAttachmentUrlTransform(expense) {
     const t = transformDocumentPaths({ attachmentUrl: plain.attachmentUrl });
     plain.attachmentUrl = t.attachmentUrl;
   }
+  if (plain.attachments?.length) {
+    plain.attachments = plain.attachments.map((a) => ({
+      ...a,
+      url: transformDocumentPaths({ url: a.url }).url,
+    }));
+  }
   if (plain.type === 'Miscellaneous' && plain.subCategory) {
     plain.displayExpenseLabel = `${plain.type} — ${plain.subCategory}`;
   }

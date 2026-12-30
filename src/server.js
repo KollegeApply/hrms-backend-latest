@@ -1,5 +1,6 @@
 // src/server.js
 const express = require('express');
+const path = require('path');
 const app = express();
 const cors = require('cors');
 const multer = require('multer');
@@ -47,6 +48,11 @@ app.use(
 
 // Compression Middleware
 app.use(compression());
+
+// Dev only: serve locally-stored attachments at /uploads
+if (process.env.STORAGE_PROVIDER === 'local') {
+  app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
+}
 
 // Optional: Request Logging Middleware (after static files, before routes)
 // app.use(pinoHttp({ logger }));

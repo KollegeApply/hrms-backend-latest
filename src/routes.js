@@ -22,6 +22,7 @@ const personalEventRoutes = require('./routes/personalEventRoute');
 const announcementRoutes = require('./routes/announcementRoute');
 const kpiRoutes = require('./routes/kpiRoute');
 const expenseRoutes = require('./routes/expenseRoute');
+const expenseRevampRoutes = require('./routes/expenseRevampRoute');
 const biometricWebhookRoutes = require('./routes/biometricWebhookRoute');
 const companypolicyRoute = require('./routes/companypolicyRoute')
 const externalRoutes = require('./routes/externalRoute');
@@ -122,6 +123,10 @@ const defaultRoutes = [
   {
     path: `/api/${apiVersion}/expense`,
     route: expenseRoutes,
+  },
+  {
+    path: `/api/${apiVersion}/expense-revamp`,
+    route: expenseRevampRoutes,
   },
   {
     path: `/api/${apiVersion}/webhook`,

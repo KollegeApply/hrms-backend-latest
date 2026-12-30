@@ -1,9 +1,17 @@
 const AWS = require("aws-sdk");
 const dotenv = require("dotenv");
 const mime = require("mime-types");
+const fs = require("fs");
+const path = require("path");
 const { BlobServiceClient } = require("@azure/storage-blob");
 
 dotenv.config();
+
+// Local-disk provider for development (STORAGE_PROVIDER=local): writes under
+// <backend>/uploads and returns the same relative path format as S3/Azure, so
+// the read-side URL transform is identical. Served statically at /uploads.
+const useLocal = process.env.STORAGE_PROVIDER === "local";
+const LOCAL_UPLOAD_ROOT = path.join(__dirname, "..", "..", "uploads");
 
 // Azure Blob is used only when STORAGE_PROVIDER=azure (set on Azure DEV); otherwise S3 as before
 const useAzure = process.env.STORAGE_PROVIDER === "azure";
@@ -25,6 +33,13 @@ async function uploadToAWS(fileBuffer, originalName, folderName = 'hrms-cif-docu
   const fileName = `${folderName}/${timestamp}-${cleanName}`.replace(/\/+/g, '/');
   
   const contentType = mime.lookup(originalName) || 'application/octet-stream';
+
+  if (useLocal) {
+    const destPath = path.join(LOCAL_UPLOAD_ROOT, fileName);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.writeFileSync(destPath, fileBuffer);
+    return fileName.replace(/^\//, '');
+  }
 
   if (useAzure) {
     // Returns the same relative path format as the S3 branch below
