@@ -276,6 +276,8 @@ class ExpenseService {
       'zonal-approved',
       'admin-approved',
       'expense-returned',
+      // Expense v2: back with the filer for clarification, still an open claim.
+      'sent-back',
     ];
   }
 
@@ -1206,7 +1208,16 @@ class ExpenseService {
         payload.type === 'Travel' ? payload.destination?.trim() || undefined : undefined;
       expense.amount = Number(payload.amount);
       expense.purpose = payload.purpose;
+      // Expense v2 claims can hold several files; this form edits the first one.
+      if (expense.attachments?.length && payload.attachmentUrl !== expense.attachmentUrl) {
+        expense.attachments = [
+          ...(payload.attachmentUrl ? [{ url: payload.attachmentUrl, name: 'Attachment' }] : []),
+          ...expense.attachments.slice(1),
+        ];
+      }
       expense.attachmentUrl = payload.attachmentUrl || undefined;
+      // A sanctioned amount belongs to the version that was reviewed.
+      expense.approvedAmount = undefined;
       expense.policyTag = policyTag;
       expense.policyBreaches = policyBreaches;
       expense.status = status;

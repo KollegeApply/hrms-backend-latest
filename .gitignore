@@ -142,3 +142,6 @@ package-lock.json
 
 # Local-only dev DNS workaround — never commit/deploy this
 local-dns-fix.js
+
+# Expense attachments saved locally (STORAGE_PROVIDER=local)
+/uploads/

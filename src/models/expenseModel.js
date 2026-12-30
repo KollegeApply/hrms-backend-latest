@@ -35,6 +35,8 @@ const expenseSchema = new Schema(
     /** Legacy Phase 1 — free-text miscellaneous; kept for older rows. */
     miscellaneousType: { type: String, trim: true, maxlength: 200 },
     distanceKm: { type: Number, min: 0 },
+    /** Expense v2 — Miscellaneous > Flight: travel time behind the eligibility check. */
+    travelTimeHours: { type: Number, min: 0 },
     clientName: { type: String, trim: true, maxlength: 100 },
     clientPocName: { type: String, trim: true, maxlength: 100 },
     clientPocDesignation: { type: String, trim: true, maxlength: 100 },
@@ -66,14 +68,44 @@ const expenseSchema = new Schema(
       enum: ['Base location (Intracity)', 'Outstation (Intercity)'],
     },
     amount: { type: Number, required: true, min: 0.01 },
+    /**
+     * Approved amount (revamp): the sanctioned figure, which an approver may
+     * set lower than the claimed `amount` for a partial approval. Null until a
+     * decision is taken; on full approval it defaults to the claimed `amount`.
+     */
+    approvedAmount: { type: Number, min: 0 },
     purpose: { type: String, required: true, trim: true, maxlength: 500 },
+    /** Legacy single attachment — kept in sync with attachments[0] for back-compat. */
     attachmentUrl: { type: String, trim: true, maxlength: 500 },
+    /** Revamp: multiple receipts/attachments per claim. */
+    attachments: [
+      {
+        url: { type: String, trim: true, maxlength: 500 },
+        name: { type: String, trim: true, maxlength: 200 },
+        size: { type: Number, min: 0 },
+        uploadedAt: { type: Date, default: Date.now },
+        _id: false,
+      },
+    ],
+    /**
+     * Revamp: real link to a Sales CRM meeting (replaces the free-text kappId /
+     * instituteName flow). crmAccountId is the account/college id (accounts.college_id).
+     */
+    crmMeetingId: { type: String, trim: true, maxlength: 40 },
+    meetingName: { type: String, trim: true, maxlength: 255 },
+    crmAccountId: { type: String, trim: true, maxlength: 50 },
+    /** Revamp: batch handle — all lines filed for one meeting share a group id and submit together. */
+    expenseGroupId: { type: String, trim: true, maxlength: 60 },
     status: {
       type: String,
       enum: [
         'submitted',
         'tl-approved',
         'tl-rejected',
+        /** Revamp: unified "sent back for clarification" — replaces the separate
+         * forwarded/returned entries. The same record is edited in place and
+         * re-submitted; no duplicate line is created. */
+        'sent-back',
         /**
          * Zonal Head stage — only inserted between Team Lead and the Expense
          * department for filers who have a `zonalHeadId` mapped on their
@@ -126,6 +158,9 @@ const expenseSchema = new Schema(
         byUserId: { type: Schema.Types.ObjectId, ref: 'User' },
         remark: { type: String, trim: true, maxlength: 500 },
         stage: { type: String },
+        /** Expense v2: amounts at the time of the action (partial approvals). */
+        claimedAmount: { type: Number, min: 0 },
+        approvedAmount: { type: Number, min: 0 },
         createdAt: { type: Date, default: Date.now },
       },
     ],

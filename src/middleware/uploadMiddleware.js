@@ -97,6 +97,14 @@ const uploadExpenseAttachment = multer({
   fileFilter: expenseFileFilter,
 });
 
+/** Expense v2: several receipts per line (JPG / PNG / PDF, 5 MB each). */
+const MAX_EXPENSE_FILES = 10;
+const uploadExpenseAttachments = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024, files: MAX_EXPENSE_FILES },
+  fileFilter: expenseFileFilter,
+});
+
 const respondMulterError = (res, err) => {
   if (err instanceof multer.MulterError) {
     switch (err.code) {
@@ -143,6 +151,20 @@ const safeExpenseAttachmentUpload = safeSingleAttachmentUpload;
 /** Leave apply: accept a single mandatory attachment (image or PDF). */
 const safeLeaveAttachmentUpload = safeSingleAttachmentUpload;
 
+const safeExpenseMultiUpload = (req, res, next) => {
+  uploadExpenseAttachments.array('attachments')(req, res, (err) => {
+    if (err?.code === 'LIMIT_FILE_COUNT') {
+      return res.status(400).json({
+        status: false,
+        message: `You can attach at most ${MAX_EXPENSE_FILES} files at a time`,
+        error: err.code,
+      });
+    }
+    if (err) return respondMulterError(res, err);
+    next();
+  });
+};
+
 // Helper to wrap multer middleware with error handling
 const safeUpload = (fields) => {
   return (req, res, next) => {
@@ -173,5 +195,6 @@ module.exports = {
   upload,
   safeUpload,
   safeExpenseAttachmentUpload,
+  safeExpenseMultiUpload,
   safeLeaveAttachmentUpload,
 };

@@ -66,6 +66,10 @@ const TEAM_LUNCH_PER_ATTENDEE = 1500;
 const MOBILE_BILL_FIXED_AMOUNT = 500;
 const ATTACHMENT_THRESHOLD_AMOUNT = 150;
 
+/** Air travel is claimable only above one of these (same gate as the Add Expense form). */
+const FLIGHT_MIN_DISTANCE_KM = 500;
+const FLIGHT_MIN_TRAVEL_HOURS = 12;
+
 /** Travel > Trip Context — exactly two allowed values. */
 const TRIP_CONTEXTS = {
   BASE_LOCATION: 'Base location (Intracity)',
@@ -212,6 +216,8 @@ module.exports = {
   TEAM_LUNCH_PER_ATTENDEE,
   MOBILE_BILL_FIXED_AMOUNT,
   ATTACHMENT_THRESHOLD_AMOUNT,
+  FLIGHT_MIN_DISTANCE_KM,
+  FLIGHT_MIN_TRAVEL_HOURS,
   FOOD_DAILY_CAP,
   HOTEL_PER_NIGHT_CAP,
   travelPerKmRate,
